@@ -8,7 +8,7 @@ import {
   signInWithEmailAndPassword, signOut, updatePassword, reauthenticateWithCredential, EmailAuthProvider,
   getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
   onSnapshot, query, where, writeBatch,
-  esc, errMsg, normalizeSettings, DEFAULT_SETTINGS, DEFAULT_ITEMS, OPTIONAL_FIELDS, REQUIRED_VERSION, ADMIN_ID, USER_ID, ID_DOMAIN, makeSortable,
+  esc, errMsg, normalizeSettings, DEFAULT_SETTINGS, DEFAULT_ITEMS, OPTIONAL_FIELDS, ADMIN_ID, USER_ID, ID_DOMAIN, makeSortable,
 } from "./common.js";
 
 const adminApp = initializeApp(firebaseConfig, "admin");
@@ -361,7 +361,7 @@ const reqInput = () => {
   $("reqBoxes").querySelectorAll("input[data-k]").forEach((c) => { required[c.dataset.k] = c.checked; });
   return required;
 };
-const saveReq = () => saveSettings({ required: reqInput(), requiredVersion: REQUIRED_VERSION }, "reqMsg");
+const saveReq = () => saveSettings({ required: reqInput() }, "reqMsg");
 $("saveReqBtn").addEventListener("click", () => saveReq());
 
 // ---------------- 保存忘れの確認 ----------------
