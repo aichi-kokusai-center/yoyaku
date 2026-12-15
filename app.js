@@ -214,10 +214,10 @@ function render() {
   $("legend").innerHTML = state.settings.orgs
     .map((o) => `<span><i class="swatch" style="background:${esc(o.color)}"></i>${esc(o.name)}</span>`).join("")
     + `<span style="color:#666">${matchMedia("(pointer: coarse)").matches
-      ? "※空いている所をタップすると、予約を登録できます。予約をタップすると、変更・削除できます。"
+      ? "※空いている所をタップすると、予約を登録できます。予約をタップすると、詳細の確認・変更・削除ができます。"
       : state.mode === "day"
-      ? "※空いている時間帯をドラッグ（またはクリック）すると、予約を登録できます。予約をクリックすると、変更・削除できます。"
-      : "※空いている欄をクリックすると、予約を登録できます。予約をクリックすると、変更・削除できます。"}</span>`;
+      ? "※空いている時間帯をドラッグ（またはクリック）すると、予約を登録できます。予約をクリックすると、詳細の確認・変更・削除ができます。"
+      : "※空いている欄をクリックすると、予約を登録できます。予約をクリックすると、詳細の確認・変更・削除ができます。"}</span>`;
 
   const items = visibleItems();
   if (!items.length) {
@@ -449,7 +449,7 @@ $("chartWrap").addEventListener("click", (e) => {
   const bar = e.target.closest(".bar, .chip");
   if (bar) {
     const r = state.reservations.find((x) => x.id === bar.dataset.id);
-    if (r) openForm({ edit: r });
+    if (r) openDetail(r);
     return;
   }
   const dayLink = e.target.closest(".day-link");
@@ -526,6 +526,76 @@ function finishLaneDrag(e, cancel) {
 }
 $("chartWrap").addEventListener("pointerup", (e) => finishLaneDrag(e, false));
 $("chartWrap").addEventListener("pointercancel", (e) => finishLaneDrag(e, true));
+
+// ---------------------------------------------------------------
+//  予約の詳細（予約を押したときに表示。ここから編集・削除）
+// ---------------------------------------------------------------
+const detail = { r: null, others: [] };
+
+async function openDetail(r) {
+  detail.r = r;
+  detail.others = [];
+  const it = itemById(r.itemId);
+  const c = colorOf(r);
+  const row = (label, value) => `<tr><th>${label}</th><td>${value || '<span style="color:#999">－</span>'}</td></tr>`;
+  $("detailBody").innerHTML = [
+    row("日付", jpDate(r.date)),
+    row("時刻", `${tm(r.start)} 〜 ${tm(r.end)}`),
+    row("対象アイテム", esc(it ? it.name : "（削除されたアイテム）")),
+    row("テキスト", esc(r.text)),
+    row("予約者（登録者）", esc(r.name)),
+    row("色（団体）", r.org ? `<i class="swatch" style="background:${esc(c)}"></i> ${esc(r.org)}` : ""),
+    row("業種（大分類）", esc(r.industry)),
+    row("相談事項", esc(r.topic)),
+    row("備考", esc(r.note).replace(/\n/g, "<br>")),
+  ].join("");
+  $("detailMeta").textContent = `登録：${r.createdAt?.toDate ? r.createdAt.toDate().toLocaleString("ja-JP") : "-"}`
+    + (r.updatedAt?.toDate ? `　最終変更：${r.updatedAt.toDate().toLocaleString("ja-JP")}` : "");
+  $("detailErr").textContent = "";
+  $("detailGroupWrap").classList.add("hidden");
+  $("detailGroupDel").checked = false;
+  $("detailModal").classList.remove("hidden");
+  $("detailCloseBtn").focus();
+
+  // 同時に登録した予約（複数日・複数アイテム）があるか調べる
+  if (r.groupId) {
+    try {
+      const snap = await getDocs(query(collection(db, "reservations"), where("groupId", "==", r.groupId)));
+      if (detail.r !== r) return;
+      detail.others = snap.docs.filter((d) => d.id !== r.id).map((d) => ({ id: d.id, ...d.data() }));
+      if (detail.others.length) {
+        $("detailGroupLabel").textContent = `同時に登録したほかの予約（${detail.others.length}件）もまとめて削除`;
+        $("detailGroupWrap").classList.remove("hidden");
+      }
+    } catch (err) { console.warn(err); }
+  }
+}
+function closeDetail() {
+  $("detailModal").classList.add("hidden");
+  detail.r = null;
+}
+$("detailCloseBtn").addEventListener("click", closeDetail);
+$("detailModal").addEventListener("mousedown", (e) => { if (e.target === $("detailModal")) closeDetail(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("detailModal").classList.contains("hidden")) closeDetail(); });
+$("detailEditBtn").addEventListener("click", () => {
+  const r = detail.r;
+  closeDetail();
+  if (r) openForm({ edit: r });
+});
+$("detailDelBtn").addEventListener("click", async () => {
+  const r = detail.r;
+  if (!r) return;
+  const all = $("detailGroupDel").checked ? [r, ...detail.others] : [r];
+  const msg = all.length > 1 ? `${all.length}件の予約を削除します。よろしいですか？` : "この予約を削除します。よろしいですか？";
+  if (!confirm(msg)) return;
+  try {
+    await saveTx({ deletes: all.map((x) => ({ id: x.id, data: x })) });
+    closeDetail();
+  } catch (ex) {
+    console.error(ex);
+    $("detailErr").textContent = "削除できませんでした：" + errMsg(ex);
+  }
+});
 
 // ---------------------------------------------------------------
 //  予約フォーム

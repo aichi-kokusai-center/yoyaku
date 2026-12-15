@@ -215,6 +215,9 @@ button { cursor: pointer; }
 .color-list .swatch { width: 22px; height: 22px; }
 .modal .buttons { margin-top: 14px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .modal .meta { color: #666; font-size: 12px; margin-bottom: 8px; }
+.detail-modal { max-width: 640px; }
+.detail-table th { width: 150px; }
+.detail-table td { word-break: break-all; }
 
 /* カレンダー（日付を複数選ぶ） */
 .cal { display: inline-block; user-select: none; }

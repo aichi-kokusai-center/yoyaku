@@ -75,6 +75,23 @@
     </div>
   </div>
 
+  <!-- 予約の詳細 -->
+  <div class="modal-bg hidden" id="detailModal">
+    <div class="modal detail-modal">
+      <h2>予約の詳細</h2>
+      <table class="form-table detail-table" id="detailBody"></table>
+      <div class="meta" id="detailMeta" style="margin-top:8px"></div>
+      <div class="error" id="detailErr"></div>
+      <div class="buttons">
+        <button type="button" class="btn primary" id="detailEditBtn">編集</button>
+        <button type="button" class="btn danger" id="detailDelBtn">削除</button>
+        <label id="detailGroupWrap" class="hidden"><input type="checkbox" id="detailGroupDel"> <span id="detailGroupLabel"></span></label>
+        <span class="spacer" style="flex:1"></span>
+        <button type="button" class="btn" id="detailCloseBtn">閉じる</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 予約フォーム -->
   <div class="modal-bg hidden" id="formModal">
     <div class="modal">
