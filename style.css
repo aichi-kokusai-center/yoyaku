@@ -255,9 +255,19 @@ button { cursor: pointer; }
   cursor: grab; touch-action: none; user-select: none; border-radius: 4px;
 }
 .drag-handle:hover { background: #ece8f5; }
-.admin-table tr.dragging { background: #f3eefc; opacity: .6; }
-.admin-table tr.drop-before td { box-shadow: inset 0 4px 0 #e65100; }
-.admin-table tr.drop-after td { box-shadow: inset 0 -4px 0 #e65100; }
+.admin-table tr.dragging td { background: #eef2f8; }
+.admin-table tr.dragging td > * { visibility: hidden; } /* 元の場所は空きスペースとして見せる */
+.admin-table tr.drop-before td { box-shadow: inset 0 4px 0 #1e6fd9; }
+.admin-table tr.drop-after td { box-shadow: inset 0 -4px 0 #1e6fd9; }
+/* つかんでいる行（浮いて見える） */
+.drag-ghost {
+  position: fixed; z-index: 1000; pointer-events: none; border-collapse: collapse; background: #fff;
+  box-shadow: 0 10px 28px rgba(0,0,0,.28), 0 2px 6px rgba(0,0,0,.18);
+  transform: scale(1.02) rotate(-0.6deg); border-radius: 4px; opacity: .95;
+}
+.drag-ghost td { border: 1px solid #c9d7ee; padding: 5px 6px; background: #fff; }
+.drag-ghost .drag-handle { cursor: grabbing; }
+body:has(.drag-ghost), body:has(.drag-ghost) * { cursor: grabbing !important; }
 .admin-table tr.dragging .drag-handle { cursor: grabbing; }
 .form-line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
 .form-line label { min-width: 230px; }

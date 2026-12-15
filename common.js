@@ -180,12 +180,24 @@ export function makeSortable(tbody, onDrop) {
     const row = handle.closest("tr");
     e.preventDefault();
     handle.setPointerCapture(e.pointerId);
+    // つかんだ行のコピーを作って、マウスについてくるように浮かせる
+    const rect = row.getBoundingClientRect();
+    const ghost = document.createElement("table");
+    ghost.className = "drag-ghost " + (row.closest("table")?.className || "");
+    ghost.style.width = rect.width + "px";
+    ghost.style.left = rect.left + "px";
+    ghost.style.top = rect.top + "px";
+    const copy = row.cloneNode(true);
+    [...row.children].forEach((td, i) => { copy.children[i].style.width = td.getBoundingClientRect().width + "px"; });
+    ghost.appendChild(document.createElement("tbody")).appendChild(copy);
+    document.body.appendChild(ghost);
     row.classList.add("dragging");
-    drag = { row, target: undefined };
+    drag = { row, target: undefined, ghost, offsetY: e.clientY - rect.top };
   });
   // 動かしている間は、入る場所に太線を出すだけ（離したときに並べ替える）
   tbody.addEventListener("pointermove", (e) => {
     if (!drag || !drag.row.isConnected) return;
+    drag.ghost.style.top = e.clientY - drag.offsetY + "px";
     const rows = [...tbody.children];
     const before = rows.find((r) => {
       const b = r.getBoundingClientRect();
@@ -200,8 +212,9 @@ export function makeSortable(tbody, onDrop) {
   });
   const end = (cancel) => {
     if (!drag) return;
-    const { row, target } = drag;
+    const { row, target, ghost } = drag;
     drag = null;
+    ghost.remove();
     row.classList.remove("dragging");
     clearMarks();
     if (cancel || !row.isConnected) return;
