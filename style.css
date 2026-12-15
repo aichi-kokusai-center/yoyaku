@@ -138,8 +138,10 @@ button { cursor: pointer; }
 }
 .chart thead th { background: #ece8f5; font-weight: normal; font-size: 12px; height: 26px; }
 .chart thead .item-head { z-index: 4; }
+.lane-cell { height: var(--row-h, 30px); }
+/* 名前が折り返して行が高くなっても、右側の時間の枠が行いっぱいに伸びるように */
 .lane {
-  position: relative; height: var(--row-h, 30px); cursor: copy; user-select: none;
+  position: relative; height: 100%; min-height: var(--row-h, 30px); box-sizing: border-box; cursor: copy; user-select: none;
 }
 .legend-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; padding-right: 16px; }
 .legend-row .legend { flex: 1; }
@@ -341,7 +343,8 @@ body:has(.drag-ghost), body:has(.drag-ghost) * { cursor: grabbing !important; }
   .chart-wrap { overflow: visible; padding: 0; margin: 0; }
   .chart .item-head { position: static; font-size: 11px; }
   .chart tr { break-inside: avoid; }
-  .lane { height: 40px; }
+  .lane-cell { height: 40px; }
+  .lane { min-height: 40px; }
   .lane .bar { font-size: 10px; box-shadow: none; }
   .now-line, .sel-box { display: none; }
   .chart:not(.day-chart) { width: 100%; table-layout: fixed; }
