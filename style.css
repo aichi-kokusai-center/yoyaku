@@ -85,7 +85,12 @@ button { cursor: pointer; }
 .chart thead .item-head { z-index: 4; }
 .hour-head { text-align: left; padding-left: 3px !important; }
 .lane {
-  position: relative; height: 52px; cursor: copy;
+  position: relative; height: 52px; cursor: copy; user-select: none;
+}
+.lane .sel-box {
+  position: absolute; top: 2px; bottom: 2px; background: rgba(91,74,139,.35);
+  border: 2px solid #5b4a8b; border-radius: 3px; pointer-events: none; z-index: 1;
+  font-size: 11px; font-weight: bold; color: #2b1f55; padding: 2px 4px; white-space: nowrap;
 }
 .lane .bar {
   position: absolute; top: 3px; bottom: 3px; border: 1px solid rgba(0,0,0,.35); border-radius: 3px;
@@ -169,7 +174,14 @@ button { cursor: pointer; }
 .admin-table th { background: #f0edf7; font-weight: normal; font-size: 13px; }
 .admin-table input[type=text] { width: 100%; padding: 4px 6px; border: 1px solid #aaa; border-radius: 3px; }
 .admin-table input[type=color] { width: 48px; height: 28px; padding: 0; border: 1px solid #aaa; }
-.admin-row-btns { white-space: nowrap; }
+.drag-cell { text-align: center; }
+.drag-handle {
+  display: inline-block; padding: 2px 10px; font-size: 18px; color: #6a5a9a;
+  cursor: grab; touch-action: none; user-select: none; border-radius: 4px;
+}
+.drag-handle:hover { background: #ece8f5; }
+.admin-table tr.dragging { background: #f3eefc; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+.admin-table tr.dragging .drag-handle { cursor: grabbing; }
 .form-line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
 .form-line label { min-width: 230px; }
 .form-line input[type=password], .form-line input[type=text], .form-line input[type=number], .form-line select {

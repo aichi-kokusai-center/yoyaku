@@ -8,7 +8,7 @@ import {
   signInWithEmailAndPassword, signOut, updatePassword, reauthenticateWithCredential, EmailAuthProvider,
   getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
   onSnapshot, query, where, writeBatch,
-  esc, errMsg, normalizeSettings, DEFAULT_SETTINGS, ADMIN_ID, USER_ID, ID_DOMAIN,
+  esc, errMsg, normalizeSettings, DEFAULT_SETTINGS, ADMIN_ID, USER_ID, ID_DOMAIN, makeSortable,
 } from "./common.js";
 
 const adminApp = initializeApp(firebaseConfig, "admin");
@@ -56,7 +56,7 @@ async function start() {
   const snap = await getDoc(sref);
   if (!snap.exists()) {
     await setDoc(sref, DEFAULT_SETTINGS);
-    $("initMsg").textContent = "初期設定（団体の色・業種・相談事項）を作りました。次に、アイテム（相談室・備品）を追加してください。";
+    $("initMsg").textContent = "初期設定（団体の色・業種・相談事項）を登録しました。続いて、アイテム（相談室・備品）を追加してください。";
   }
 
   unsubs.push(
@@ -87,17 +87,15 @@ function tabItems() {
 }
 
 function renderItems() {
+  if ($("itemRows").isDragging?.()) return;
   const list = tabItems();
   if (!list.length) {
-    $("itemRows").innerHTML = `<tr><td colspan="4" style="text-align:center;color:#777;padding:14px">まだありません。下の「追加」から登録してください。</td></tr>`;
+    $("itemRows").innerHTML = `<tr><td colspan="4" style="text-align:center;color:#777;padding:14px">まだ登録されていません。下の欄から追加してください。</td></tr>`;
     return;
   }
   $("itemRows").innerHTML = list.map((it, i) => `
     <tr data-id="${esc(it.id)}">
-      <td class="admin-row-btns">
-        <button class="btn small" data-act="up" ${i === 0 ? "disabled" : ""}>▲</button>
-        <button class="btn small" data-act="down" ${i === list.length - 1 ? "disabled" : ""}>▼</button>
-      </td>
+      <td class="drag-cell"><span class="drag-handle" title="つかんで上下にドラッグすると、順番を変更できます">☰</span></td>
       <td><input type="text" data-field="name" value="${esc(it.name)}"></td>
       <td><select data-field="type">
         <option value="room"${(it.type || "room") === "room" ? " selected" : ""}>相談室</option>
@@ -112,7 +110,7 @@ $("itemRows").addEventListener("change", async (e) => {
   const field = e.target.dataset.field;
   if (!tr || !field) return;
   let value = e.target.value.trim();
-  if (field === "name" && !value) { $("itemErr").textContent = "名前を空にはできません。"; renderItems(); return; }
+  if (field === "name" && !value) { $("itemErr").textContent = "アイテム名を入力してください。"; renderItems(); return; }
   $("itemErr").textContent = "";
   try {
     const data = { [field]: value };
@@ -126,25 +124,29 @@ $("itemRows").addEventListener("click", async (e) => {
   if (!btn) return;
   const id = btn.closest("tr").dataset.id;
   const list = tabItems();
-  const idx = list.findIndex((i) => i.id === id);
+  const it = list.find((i) => i.id === id);
   $("itemErr").textContent = "";
   try {
     if (btn.dataset.act === "del") {
-      const it = list[idx];
       const snap = await getDocs(query(collection(db, "reservations"), where("itemId", "==", id)));
-      const msg = `「${it.name}」を削除しますか？` + (snap.size ? `\n\nこのアイテムには予約が ${snap.size} 件あります。削除すると予約表に表示されなくなります。` : "");
+      const msg = `「${it.name}」を削除しますか？` + (snap.size ? `\n\nこのアイテムには予約が ${snap.size} 件あります。削除すると、これらの予約は予約表に表示されなくなります。` : "");
       if (!confirm(msg)) return;
       await deleteDoc(doc(db, "items", id));
-      return;
     }
-    const j = btn.dataset.act === "up" ? idx - 1 : idx + 1;
-    if (j < 0 || j >= list.length) return;
-    const reordered = [...list];
-    [reordered[idx], reordered[j]] = [reordered[j], reordered[idx]];
-    const batch = writeBatch(db);
-    reordered.forEach((it, i) => batch.update(doc(db, "items", it.id), { order: (i + 1) * 10 }));
-    await batch.commit();
   } catch (err) { $("itemErr").textContent = errMsg(err); }
+});
+
+// ドラッグ＆ドロップで並べ替え → すぐ保存
+makeSortable($("itemRows"), async (rows) => {
+  const ids = rows.map((r) => r.dataset.id);
+  ids.forEach((id, i) => { const it = items.find((x) => x.id === id); if (it) it.order = (i + 1) * 10; });
+  items.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  $("itemErr").textContent = "";
+  try {
+    const batch = writeBatch(db);
+    ids.forEach((id, i) => batch.update(doc(db, "items", id), { order: (i + 1) * 10 }));
+    await batch.commit();
+  } catch (err) { $("itemErr").textContent = "順番を保存できませんでした：" + errMsg(err); }
 });
 
 function nextOrder(type) {
@@ -178,12 +180,10 @@ function showSettings() {
 }
 
 function renderOrgs() {
+  if ($("orgRows").isDragging?.()) return;
   $("orgRows").innerHTML = orgsDraft.map((o, i) => `
     <tr data-i="${i}">
-      <td class="admin-row-btns">
-        <button class="btn small" data-act="up" ${i === 0 ? "disabled" : ""}>▲</button>
-        <button class="btn small" data-act="down" ${i === orgsDraft.length - 1 ? "disabled" : ""}>▼</button>
-      </td>
+      <td class="drag-cell"><span class="drag-handle" title="つかんで上下にドラッグすると、順番を変更できます">☰</span></td>
       <td><input type="text" data-field="name" value="${esc(o.name)}"></td>
       <td><input type="color" data-field="color" value="${esc(o.color)}"></td>
       <td><button class="btn small danger" data-act="del">削除</button></td>
@@ -198,41 +198,48 @@ $("orgRows").addEventListener("click", (e) => {
   const btn = e.target.closest("button[data-act]");
   if (!btn) return;
   const i = Number(btn.closest("tr").dataset.i);
-  if (btn.dataset.act === "del") orgsDraft.splice(i, 1);
-  else {
-    const j = btn.dataset.act === "up" ? i - 1 : i + 1;
-    [orgsDraft[i], orgsDraft[j]] = [orgsDraft[j], orgsDraft[i]];
+  if (btn.dataset.act === "del") {
+    if (orgsDraft[i].name && !confirm(`「${orgsDraft[i].name}」を一覧から外しますか？\n（「団体の設定を保存」を押すと確定します）`)) return;
+    orgsDraft.splice(i, 1);
   }
   renderOrgs();
 });
+// ドラッグ＆ドロップで並べ替え → すぐ保存
+makeSortable($("orgRows"), (rows) => {
+  orgsDraft = rows.map((r) => orgsDraft[Number(r.dataset.i)]);
+  renderOrgs();
+  saveOrgs("順番を保存しました。");
+});
 $("addOrgBtn").addEventListener("click", () => { orgsDraft.push({ name: "", color: "#88aaff" }); renderOrgs(); });
 
-async function saveSettings(patch, msgId) {
+async function saveSettings(patch, msgId, okText = "保存しました。") {
   try {
     await setDoc(doc(db, "settings", "main"), patch, { merge: true });
-    flash(msgId, "保存しました。");
+    flash(msgId, okText);
   } catch (err) { flash(msgId, "保存できませんでした：" + errMsg(err)); }
 }
 
-$("saveOrgBtn").addEventListener("click", () => {
+function saveOrgs(okText) {
   const orgs = orgsDraft.map((o) => ({ name: o.name.trim(), color: o.color })).filter((o) => o.name);
-  if (new Set(orgs.map((o) => o.name)).size !== orgs.length) { flash("orgMsg", "同じ団体名が2つあります。"); return; }
-  saveSettings({ orgs }, "orgMsg");
-});
+  if (!orgs.length) { flash("orgMsg", "団体を1つ以上登録してください。"); return; }
+  if (new Set(orgs.map((o) => o.name)).size !== orgs.length) { flash("orgMsg", "同じ団体名が重複しています。"); return; }
+  saveSettings({ orgs }, "orgMsg", okText);
+}
+$("saveOrgBtn").addEventListener("click", () => saveOrgs());
 
 const lines = (id) => [...new Set($(id).value.split("\n").map((s) => s.trim()).filter(Boolean))];
 $("saveChoicesBtn").addEventListener("click", () => saveSettings({ industries: lines("industries"), topics: lines("topics") }, "choicesMsg"));
 
 $("saveViewBtn").addEventListener("click", () => {
   const startHour = Number($("sStart").value), endHour = Number($("sEnd").value);
-  if (startHour >= endHour) { flash("viewMsg", "終わりの時刻は、始まりより後にしてください。"); return; }
+  if (startHour >= endHour) { flash("viewMsg", "終了時刻は、開始時刻より後にしてください。"); return; }
   saveSettings({ title: $("sTitle").value.trim() || DEFAULT_SETTINGS.title, startHour, endHour }, "viewMsg");
 });
 
 // ---------------- パスワード変更 ----------------
 function checkNewPw(a, b, errId) {
   if (a.length < 6) { $(errId).textContent = "新しいパスワードは6文字以上にしてください。"; return false; }
-  if (!/^[\x21-\x7e]+$/.test(a)) { $(errId).textContent = "パスワードは半角の英数字・記号だけにしてください。"; return false; }
+  if (!/^[\x21-\x7e]+$/.test(a)) { $(errId).textContent = "パスワードは半角の英数字・記号で入力してください。"; return false; }
   if (a !== b) { $(errId).textContent = "確認用のパスワードが一致しません。"; return false; }
   return true;
 }
@@ -249,9 +256,9 @@ $("userPwBtn").addEventListener("click", async () => {
     await updatePassword(cred.user, n1);
     await signOut(tmpAuth);
     ["uCur", "uNew", "uNew2"].forEach((id) => ($(id).value = ""));
-    $("uMsg").textContent = "利用者パスワードを変更しました。予約表を開くときは、新しいパスワードでログインしてください。";
+    $("uMsg").textContent = "利用者用パスワードを変更しました。次回から新しいパスワードでログインしてください。";
   } catch (err) {
-    $("uErr").textContent = errMsg(err).replace("IDまたは", "いまの");
+    $("uErr").textContent = errMsg(err).replace("IDまたは", "現在の");
   }
 });
 
@@ -265,13 +272,13 @@ $("adminPwBtn").addEventListener("click", async () => {
     ["aCur", "aNew", "aNew2"].forEach((id) => ($(id).value = ""));
     $("aMsg").textContent = "管理者パスワードを変更しました。";
   } catch (err) {
-    $("aErr").textContent = errMsg(err).replace("IDまたは", "いまの");
+    $("aErr").textContent = errMsg(err).replace("IDまたは", "現在の");
   }
 });
 
 // ---------------- 二重予約チェックの作り直し ----------------
 $("rebuildBtn").addEventListener("click", async () => {
-  if (!confirm("二重予約チェックの情報を作り直します。よろしいですか？\n（予約そのものは消えません）")) return;
+  if (!confirm("二重予約チェック用データを作り直します。よろしいですか？\n（予約は削除されません）")) return;
   $("rebuildBtn").disabled = true;
   $("rebuildMsg").textContent = "作り直しています…";
   try {
@@ -292,7 +299,7 @@ $("rebuildBtn").addEventListener("click", async () => {
     }
     $("rebuildMsg").textContent = `作り直しました（予約 ${resSnap.size} 件）。`;
   } catch (err) {
-    $("rebuildMsg").textContent = "できませんでした：" + errMsg(err);
+    $("rebuildMsg").textContent = "作り直せませんでした：" + errMsg(err);
   } finally {
     $("rebuildBtn").disabled = false;
   }

@@ -28,7 +28,7 @@
       <input id="loginPw" type="password" autocomplete="current-password" required>
       <button class="btn primary" type="submit">ログイン</button>
       <div class="error" id="loginErr"></div>
-      <div class="note">※半角のみ。大文字・小文字は区別します。<br>一度ログインすると、このパソコン（ブラウザ）ではログインしたままになります。</div>
+      <div class="note">※半角で入力してください。大文字・小文字は区別されます。<br>一度ログインすると、このパソコン（ブラウザ）ではログインした状態が続きます。</div>
     </form>
   </div>
 
@@ -77,7 +77,7 @@
               <input type="text" class="time" id="fStart" list="timeList" inputmode="numeric" maxlength="5"> 〜
               <input type="text" class="time" id="fEnd" list="timeList" inputmode="numeric" maxlength="5">
               <span>例：0900〜1330</span>
-              <span class="hint">※半角数字24時間表記 直接入力可</span>
+              <span class="hint">※半角数字・24時間表記で直接入力もできます</span>
               <datalist id="timeList"></datalist>
             </td>
           </tr>
@@ -97,14 +97,14 @@
             <th>予約者（登録者）<span class="req">必須</span></th>
             <td>
               <input type="text" id="fName" maxlength="30" style="width:200px">
-              <span class="hint">自分の名前（またはニックネーム）を入力します。</span>
+              <span class="hint">予約する方の氏名を入力してください。</span>
             </td>
           </tr>
           <tr>
-            <th>色</th>
+            <th>色（団体）<span class="req">必須</span></th>
             <td>
               現在の色：<span class="swatch none" id="curSwatch" style="width:26px;height:22px"></span>
-              <span id="curOrg">なし</span>
+              <span id="curOrg">未選択</span>
               <div class="color-list" id="colorList" style="margin-top:6px"></div>
             </td>
           </tr>

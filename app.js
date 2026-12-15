@@ -60,7 +60,7 @@ $("loginForm").addEventListener("submit", async (e) => {
 });
 
 $("logoutBtn").addEventListener("click", async () => {
-  if (!confirm("ログアウトしますか？\n次に使うときは、IDとパスワードをもう一度入力します。")) return;
+  if (!confirm("ログアウトしますか？\n次回は、IDとパスワードの入力が必要です。")) return;
   await signOut(auth);
 });
 
@@ -197,13 +197,14 @@ function render() {
 
   $("legend").innerHTML = state.settings.orgs
     .map((o) => `<span><i class="swatch" style="background:${esc(o.color)}"></i>${esc(o.name)}</span>`).join("")
-    + `<span><i class="swatch none"></i>なし</span>`
-    + `<span style="color:#666">※空いているところをクリックすると予約できます。予約をクリックすると変更・削除できます。</span>`;
+    + `<span style="color:#666">${state.mode === "day"
+      ? "※空いている時間帯をドラッグ（またはクリック）すると、予約を登録できます。予約をクリックすると、変更・削除できます。"
+      : "※空いている欄をクリックすると、予約を登録できます。予約をクリックすると、変更・削除できます。"}</span>`;
 
   const items = visibleItems();
   if (!items.length) {
     $("chartWrap").innerHTML = `<div class="empty-msg">${state.items.length
-      ? "この種類のアイテムはまだありません。"
+      ? "この種類のアイテムは、まだ登録されていません。"
       : "アイテム（相談室・備品）がまだ登録されていません。<br>右上の「管理画面」から追加してください。"}</div>`;
     return;
   }
@@ -288,15 +289,70 @@ $("chartWrap").addEventListener("click", (e) => {
   }
   const lane = e.target.closest(".lane");
   if (lane) {
-    const x = e.clientX - lane.getBoundingClientRect().left;
-    let m = state.settings.startHour * 60 + Math.floor((x / HOUR_W) * 2) * 30;
-    m = Math.min(m, state.settings.endHour * 60 - 30);
-    openForm({ dates: [state.date], itemIds: [lane.dataset.item], start: m, end: Math.min(m + 60, 24 * 60) });
+    if (Date.now() - laneDrag.doneAt < 600) return; // ドラッグで開いた直後のクリックは無視
+    const m = slotAt(lane, e.clientX);
+    openForm({ dates: [state.date], itemIds: [lane.dataset.item], start: m, end: Math.min(m + 60, state.settings.endHour * 60) });
     return;
   }
   const cell = e.target.closest(".week-cell");
   if (cell) openForm({ dates: [cell.dataset.day], itemIds: [cell.dataset.item] });
 });
+
+// --- 日表示：時間帯をドラッグして選ぶ（りざぶ郎と同じ操作） ---
+const laneDrag = { lane: null, from: 0, box: null, moved: false, doneAt: 0 };
+
+// 画面上の位置 → 30分単位の時刻（分）
+function slotAt(lane, clientX) {
+  const { startHour, endHour } = state.settings;
+  const x = clientX - lane.getBoundingClientRect().left;
+  const m = startHour * 60 + Math.floor((x / HOUR_W) * 2) * 30;
+  return Math.min(Math.max(m, startHour * 60), endHour * 60 - 30);
+}
+function dragRange(clientX) {
+  const m = slotAt(laneDrag.lane, clientX);
+  return { start: Math.min(laneDrag.from, m), end: Math.max(laneDrag.from, m) + 30 };
+}
+function drawDragBox(r) {
+  const left = ((r.start - state.settings.startHour * 60) / 60) * HOUR_W;
+  laneDrag.box.style.left = left + "px";
+  laneDrag.box.style.width = ((r.end - r.start) / 60) * HOUR_W + "px";
+  laneDrag.box.textContent = `${hm(r.start)}〜${hm(r.end)}`;
+}
+
+$("chartWrap").addEventListener("pointerdown", (e) => {
+  // タッチ操作は画面のスクロールを優先（タップで予約フォームを開く）
+  if (e.pointerType === "touch" || e.button !== 0) return;
+  const lane = e.target.closest(".lane");
+  if (!lane || e.target.closest(".bar")) return;
+  e.preventDefault();
+  lane.setPointerCapture(e.pointerId);
+  laneDrag.lane = lane;
+  laneDrag.from = slotAt(lane, e.clientX);
+  laneDrag.moved = false;
+  laneDrag.box = document.createElement("div");
+  laneDrag.box.className = "sel-box";
+  lane.appendChild(laneDrag.box);
+  drawDragBox(dragRange(e.clientX));
+});
+$("chartWrap").addEventListener("pointermove", (e) => {
+  if (!laneDrag.lane) return;
+  const r = dragRange(e.clientX);
+  if (r.end - r.start > 30) laneDrag.moved = true;
+  drawDragBox(r);
+});
+function finishLaneDrag(e, cancel) {
+  if (!laneDrag.lane) return;
+  const lane = laneDrag.lane;
+  const r = dragRange(e.clientX);
+  const moved = laneDrag.moved;
+  laneDrag.lane = null;
+  if (cancel || !moved || !lane.isConnected) { laneDrag.box.remove(); return; } // 動かさなかったときは、ふつうのクリックとして扱う
+  laneDrag.doneAt = Date.now();
+  openForm({ dates: [state.date], itemIds: [lane.dataset.item], start: r.start, end: r.end });
+  // 選んだ範囲の色は、フォームを閉じるまで残す
+}
+$("chartWrap").addEventListener("pointerup", (e) => finishLaneDrag(e, false));
+$("chartWrap").addEventListener("pointercancel", (e) => finishLaneDrag(e, true));
 
 // ---------------------------------------------------------------
 //  予約フォーム
@@ -325,6 +381,11 @@ async function openForm({ edit = null, dates = [], itemIds = [], start = null, e
   form.itemIds = new Set(edit ? [edit.itemId] : itemIds.filter(Boolean));
   form.org = edit ? edit.org || "" : "";
   form.color = edit ? edit.color || "" : "";
+  if (!edit) {
+    // 前回選んだ団体を最初から選んでおく
+    const last = state.settings.orgs.find((o) => o.name === localStorage.getItem("yoyaku.org"));
+    if (last) { form.org = last.name; form.color = last.color; }
+  }
   form.calMonth = parseYmd(edit ? edit.date : dates[0] || state.date);
   form.calMonth.setDate(1);
 
@@ -372,6 +433,8 @@ async function openForm({ edit = null, dates = [], itemIds = [], start = null, e
 function closeForm() {
   $("formModal").classList.add("hidden");
   form.edit = null;
+  laneDrag.box?.remove();
+  laneDrag.box = null;
 }
 $("cancelBtn").addEventListener("click", closeForm);
 $("formModal").addEventListener("mousedown", (e) => { if (e.target === $("formModal")) closeForm(); });
@@ -458,8 +521,7 @@ function renderColorList() {
   if (form.org && !orgs.some((o) => o.name === form.org)) orgs.push({ name: form.org, color: form.color });
   $("colorList").innerHTML =
     orgs.map((o, i) => `<label><input type="radio" name="org" value="${i}"${form.org === o.name ? " checked" : ""}>`
-      + `<i class="swatch" style="background:${esc(o.color)}"></i>${esc(o.name)}</label>`).join("")
-    + `<label><input type="radio" name="org" value=""${!form.org ? " checked" : ""}><i class="swatch none"></i>なし</label>`;
+      + `<i class="swatch" style="background:${esc(o.color)}"></i>${esc(o.name)}</label>`).join("");
   $("colorList").dataset.orgs = JSON.stringify(orgs);
   updateCurColor();
 }
@@ -467,7 +529,7 @@ function updateCurColor() {
   const sw = $("curSwatch");
   if (form.org) { sw.classList.remove("none"); sw.style.background = form.color; }
   else { sw.classList.add("none"); sw.style.background = ""; }
-  $("curOrg").textContent = form.org || "なし";
+  $("curOrg").textContent = form.org || "未選択";
 }
 $("colorList").addEventListener("change", (e) => {
   const orgs = JSON.parse($("colorList").dataset.orgs || "[]");
@@ -487,11 +549,13 @@ $("resForm").addEventListener("submit", async (e) => {
   const end = parseTime($("fEnd").value);
   const name = $("fName").value.trim();
   if (!dates.length) return err("日付を選んでください。");
-  if (start == null || end == null) return err("時刻は「0900」のように、半角数字4けたで入力してください。");
-  if (start >= end) return err("終わりの時刻は、始まりの時刻より後にしてください。");
+  if (start == null || end == null) return err("時刻は「0900」のように、半角数字4桁で入力してください。");
+  if (start >= end) return err("終了時刻は、開始時刻より後にしてください。");
   if (!itemIds.length) return err("対象アイテムを選んでください。");
-  if (!name) return err("予約者（登録者）の名前を入力してください。");
+  if (!name) return err("予約者（登録者）の氏名を入力してください。");
+  if (!form.org) return err("色（団体）を選んでください。");
   localStorage.setItem("yoyaku.name", name);
+  localStorage.setItem("yoyaku.org", form.org);
 
   const base = {
     start, end, name,
@@ -560,7 +624,7 @@ async function saveTx({ creates = [], update = null, deletes = [] }) {
     }
     if (update) {
       const cur = await tx.get(doc(db, "reservations", update.id));
-      if (!cur.exists()) throw Object.assign(new Error("この予約は、ほかの人がすでに削除しています。"), { conflict: true });
+      if (!cur.exists()) throw Object.assign(new Error("この予約は、すでに他の方が削除しています。"), { conflict: true });
     }
 
     // 2. 消す分・変更前の分を取り除く
@@ -581,7 +645,7 @@ async function saveTx({ creates = [], update = null, deletes = [] }) {
       ranges[a.id] = [a.data.start, a.data.end];
     }
     if (conflicts.length) {
-      throw Object.assign(new Error("次の時間とかさなっているため、予約できません。\n" + [...new Set(conflicts)].join("\n")), { conflict: true });
+      throw Object.assign(new Error("次の予約と時間が重なっているため、登録できません。\n" + [...new Set(conflicts)].join("\n")), { conflict: true });
     }
 
     // 4. 書き込み

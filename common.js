@@ -110,11 +110,11 @@ export function errMsg(e) {
   const code = e?.code || "";
   if (code.includes("invalid-credential") || code.includes("wrong-password") || code.includes("user-not-found") || code.includes("invalid-email"))
     return "IDまたはパスワードが違います。";
-  if (code.includes("too-many-requests")) return "失敗が多すぎます。しばらく待ってからやり直してください。";
+  if (code.includes("too-many-requests")) return "ログインの失敗が続いたため、一時的にロックされています。しばらく時間をおいてから、もう一度お試しください。";
   if (code.includes("weak-password")) return "パスワードは6文字以上にしてください。";
-  if (code.includes("network")) return "インターネットにつながっていないようです。";
-  if (code.includes("permission-denied")) return "この操作をする権限がありません。";
-  if (code.includes("requires-recent-login")) return "もう一度ログインしてからやり直してください。";
+  if (code.includes("network")) return "インターネットに接続できません。接続を確認してください。";
+  if (code.includes("permission-denied")) return "この操作を行う権限がありません。";
+  if (code.includes("requires-recent-login")) return "もう一度ログインしてから、やり直してください。";
   return e?.message || String(e);
 }
 
@@ -139,4 +139,42 @@ export function textColorFor(hex) {
   const n = parseInt(m[1], 16);
   const r = n >> 16, g = (n >> 8) & 255, b = n & 255;
   return r * 0.299 + g * 0.587 + b * 0.114 > 150 ? "#222" : "#fff";
+}
+
+// 表の行をドラッグ＆ドロップで並べ替えられるようにする
+// （行の中の .drag-handle をつかんで動かす。マウス・タッチ両対応）
+// onDrop には、並べ替えたあとの <tr> の配列が渡されます。
+export function makeSortable(tbody, onDrop) {
+  let drag = null;
+  tbody.addEventListener("pointerdown", (e) => {
+    const handle = e.target.closest(".drag-handle");
+    if (!handle || e.button !== 0) return;
+    const row = handle.closest("tr");
+    e.preventDefault();
+    handle.setPointerCapture(e.pointerId);
+    row.classList.add("dragging");
+    drag = { row, startIndex: [...tbody.children].indexOf(row) };
+  });
+  tbody.addEventListener("pointermove", (e) => {
+    if (!drag || !drag.row.isConnected) return;
+    const others = [...tbody.children].filter((r) => r !== drag.row);
+    const target = others.find((r) => {
+      const b = r.getBoundingClientRect();
+      return e.clientY < b.top + b.height / 2;
+    });
+    if (target) { if (target !== drag.row.nextElementSibling) tbody.insertBefore(drag.row, target); }
+    else if (tbody.lastElementChild !== drag.row) tbody.appendChild(drag.row);
+  });
+  const end = () => {
+    if (!drag) return;
+    const { row, startIndex } = drag;
+    drag = null;
+    row.classList.remove("dragging");
+    if (!row.isConnected) return;
+    const rows = [...tbody.children];
+    if (rows.indexOf(row) !== startIndex) onDrop(rows);
+  };
+  tbody.addEventListener("pointerup", end);
+  tbody.addEventListener("pointercancel", end);
+  tbody.isDragging = () => !!drag;
 }
