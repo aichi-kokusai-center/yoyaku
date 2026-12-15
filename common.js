@@ -29,7 +29,7 @@ export const ADMIN_ID = "admin";
 
 // 設定がまだ無いときに使う初期値
 export const DEFAULT_SETTINGS = {
-  title: "あいち国際ビジネス支援センター 予約表",
+  title: "あいち国際ビジネス支援センター相談室・設備予約表",
   startHour: 8,
   endHour: 20,
   orgs: [

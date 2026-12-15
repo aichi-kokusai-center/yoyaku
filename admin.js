@@ -60,6 +60,11 @@ async function start() {
   }
 
   try { await seedItemsOnce(); } catch (err) { console.warn(err); }
+  // 以前の初期タイトルのままなら、新しい名前に変える
+  try {
+    const t = (await getDoc(sref)).data()?.title;
+    if (!t || t === "あいち国際ビジネス支援センター 予約表") await setDoc(sref, { title: DEFAULT_SETTINGS.title }, { merge: true });
+  } catch (err) { console.warn(err); }
 
   unsubs.push(
     onSnapshot(sref, (s) => {
