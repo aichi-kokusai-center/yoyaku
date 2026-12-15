@@ -225,6 +225,8 @@ button { cursor: pointer; }
 .modal .buttons { margin-top: 14px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .modal .meta { color: #666; font-size: 12px; margin-bottom: 8px; }
 .detail-modal { max-width: 640px; }
+.unsaved-modal { max-width: 480px; margin-top: 60px; }
+.unsaved-modal ul { margin: 4px 0 8px; padding-left: 1.4em; font-weight: bold; }
 .detail-table th { width: 150px; }
 .detail-table td { word-break: break-all; }
 
@@ -346,4 +348,7 @@ body:has(.drag-ghost), body:has(.drag-ghost) * { cursor: grabbing !important; }
   .chart:not(.day-chart) .item-head { min-width: 0; width: 170px; }
   .week-cell { width: auto; min-width: 0; }
   .chip { white-space: normal; font-size: 10px; }
+}
+@media (max-width: 700px) {
+  .unsaved-modal { margin-top: 0; }
 }

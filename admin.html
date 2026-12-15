@@ -10,7 +10,7 @@
 <body>
   <div class="header">
     <h1>予約表 管理画面</h1>
-    <a href="index.html">予約表へ戻る</a>
+    <a href="index.html" id="backLink">予約表へ戻る</a>
     <button class="link hidden" id="logoutBtn">ログアウト</button>
   </div>
 
@@ -131,6 +131,23 @@
       <button class="btn" id="rebuildBtn" type="button">二重予約チェック用データを作り直す</button>
       <span class="ok-msg" id="rebuildMsg"></span>
     </div>
+    </div>
+  </div>
+
+  <!-- 保存していない変更があるときの確認 -->
+  <div class="modal-bg hidden" id="unsavedModal">
+    <div class="modal unsaved-modal">
+      <h2>保存されていない変更があります</h2>
+      <p>次の設定が、まだ保存されていません。</p>
+      <ul id="unsavedList"></ul>
+      <p>保存してから移動しますか？</p>
+      <div class="error" id="unsavedErr"></div>
+      <div class="buttons">
+        <button type="button" class="btn primary" id="unsavedSaveBtn">保存して移動</button>
+        <button type="button" class="btn" id="unsavedDiscardBtn">保存せずに移動</button>
+        <span class="spacer" style="flex:1"></span>
+        <button type="button" class="btn" id="unsavedCancelBtn">キャンセル</button>
+      </div>
     </div>
   </div>
 
