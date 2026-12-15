@@ -20,12 +20,12 @@
 
   <!-- ログイン画面 -->
   <div id="loginView" class="hidden">
-    <form class="login-box" id="loginForm">
+    <form class="login-box" id="loginForm" method="post" action="#">
       <h2>予約表にログイン</h2>
-      <label for="loginId">予約表ID</label>
-      <input id="loginId" type="text" autocomplete="username" required>
+      <label for="loginId">ID</label>
+      <input id="loginId" name="username" type="text" autocomplete="username" autocapitalize="off" required>
       <label for="loginPw">パスワード</label>
-      <input id="loginPw" type="password" autocomplete="current-password" required>
+      <input id="loginPw" name="password" type="password" autocomplete="current-password" required>
       <button class="btn primary" type="submit">ログイン</button>
       <div class="error" id="loginErr"></div>
       <div class="note">※半角で入力してください。大文字・小文字は区別されます。<br>一度ログインすると、このパソコン（ブラウザ）ではログインした状態が続きます。</div>
