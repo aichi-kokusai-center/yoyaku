@@ -114,7 +114,8 @@ button { cursor: pointer; }
 .side-cal td.today { outline: 2px solid #f0b400; outline-offset: -2px; }
 
 /* ===== タイムチャート ===== */
-.chart-wrap { margin-left: 16px; padding: 8px 0 40px; overflow-x: auto; }
+.chart-wrap { margin-left: 16px; padding: 8px 0 12px; overflow-x: auto; }
+.keep-note { margin: 0 16px 28px; color: #888; font-size: 11px; }
 .print-head { display: none; }
 .axis-head { padding: 0 !important; background: #fff !important; }
 .axis {
@@ -333,6 +334,7 @@ body:has(.drag-ghost), body:has(.drag-ghost) * { cursor: grabbing !important; }
 /* ===== 印刷（A4横） ===== */
 @page { size: A4 landscape; margin: 8mm; }
 @media print {
+  .keep-note { display: none; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body { background: #fff; font-size: 11px; }
   .header, .toolbar, .side, .splitter, .modal-bg, .size-ctl { display: none !important; }
