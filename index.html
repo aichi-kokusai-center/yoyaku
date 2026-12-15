@@ -63,7 +63,14 @@
         <button class="btn primary" id="newBtn">＋ 新規予約</button>
       </div>
       <div class="print-head" id="printHead"></div>
-      <div class="legend" id="legend"></div>
+      <div class="legend-row">
+        <div class="legend" id="legend"></div>
+        <div class="size-ctl" id="sizeCtl">
+          <label title="1行の高さ">縦 <input type="range" id="rowHRange" min="20" max="70" step="2"></label>
+          <label title="1時間の横幅（日表示）">横 <input type="range" id="hourWRange" min="24" max="160" step="2"></label>
+          <button type="button" class="btn small" id="sizeReset" title="表示の大きさを最初の状態に戻します">標準に戻す</button>
+        </div>
+      </div>
       <div class="chart-wrap" id="chartWrap"></div>
     </div>
   </div>
@@ -112,7 +119,7 @@
             </td>
           </tr>
           <tr>
-            <th>色（団体）<span class="req">必須</span></th>
+            <th>色（団体）<span class="req hidden" data-req="color">必須</span></th>
             <td>
               現在の色：<span class="swatch none" id="curSwatch" style="width:26px;height:22px"></span>
               <span id="curOrg">未選択</span>

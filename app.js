@@ -234,11 +234,17 @@ function render() {
     return;
   }
   const wrap = $("chartWrap");
+  const prevW = hourW;
   const keepLeft = wrap.scrollLeft;
+  wrap.style.setProperty("--row-h", rowH() + "px");
+  wrap.classList.toggle("compact", rowH() < 34);
   wrap.innerHTML = state.mode === "day" ? renderDay(items) : renderWeek(items, days);
+  $("rowHRange").value = rowH();
+  $("hourWRange").value = hourW;
+  $("hourWRange").disabled = state.mode !== "day";
   if (state.mode === "day") {
     // 最初は、よく使う時間帯（管理画面で設定、初期値 8時〜20時）が見えるように
-    wrap.scrollLeft = state.needScroll ? Math.max(0, state.settings.startHour * hourW - 14) : keepLeft;
+    wrap.scrollLeft = state.needScroll ? Math.max(0, state.settings.startHour * hourW - 14) : keepLeft * (hourW / prevW);
     state.needScroll = false;
   }
 }
@@ -311,6 +317,28 @@ $("sideCal").addEventListener("click", (e) => {
   changed();
 });
 
+// ---------------------------------------------------------------
+//  表示の大きさ（縦＝行の高さ、横＝1時間の幅）。このパソコンに保存
+// ---------------------------------------------------------------
+const ROW_H_DEFAULT = 30;
+function rowH() {
+  return Number(localStorage.getItem("yoyaku.rowH")) || ROW_H_DEFAULT;
+}
+$("rowHRange").addEventListener("input", (e) => {
+  localStorage.setItem("yoyaku.rowH", e.target.value);
+  render();
+});
+$("hourWRange").addEventListener("input", (e) => {
+  localStorage.setItem("yoyaku.hourW", e.target.value);
+  render();
+});
+$("sizeReset").addEventListener("click", () => {
+  localStorage.removeItem("yoyaku.rowH");
+  localStorage.removeItem("yoyaku.hourW");
+  state.needScroll = true;
+  render();
+});
+
 // 画面の大きさが変わったら描き直す
 let resizeTimer = 0;
 window.addEventListener("resize", () => {
@@ -339,6 +367,8 @@ function itemW() {
   return window.innerWidth < 700 ? 110 : 220;
 }
 function calcHourW() {
+  const saved = Number(localStorage.getItem("yoyaku.hourW"));
+  if (saved) return saved; // 自分で調整した幅（このパソコンに保存）
   const { startHour, endHour } = state.settings;
   const avail = $("chartWrap").clientWidth - 20 - itemW();
   return Math.max(44, Math.min(110, Math.floor(avail / Math.max(1, endHour - startHour))));
@@ -753,7 +783,8 @@ function renderColorList() {
   if (form.org && !orgs.some((o) => o.name === form.org)) orgs.push({ name: form.org, color: form.color });
   $("colorList").innerHTML =
     orgs.map((o, i) => `<label><input type="radio" name="org" value="${i}"${form.org === o.name ? " checked" : ""}>`
-      + `<i class="swatch" style="background:${esc(o.color)}"></i>${esc(o.name)}</label>`).join("");
+      + `<i class="swatch" style="background:${esc(o.color)}"></i>${esc(o.name)}</label>`).join("")
+    + (state.settings.required.color ? "" : `<label><input type="radio" name="org" value=""${!form.org ? " checked" : ""}><i class="swatch none"></i>なし</label>`);
   $("colorList").dataset.orgs = JSON.stringify(orgs);
   updateCurColor();
 }
@@ -784,7 +815,7 @@ $("resForm").addEventListener("submit", async (e) => {
   if (start == null || end == null) return err("時刻は「09:00」のように、半角数字・24時間表記で入力してください。");
   if (start >= end) return err("終了時刻は、開始時刻より後にしてください。");
   if (!itemIds.length) return err("対象アイテムを選んでください。");
-  if (!form.org) return err("色（団体）を選んでください。");
+  if (!form.org && state.settings.required.color) return err("色（団体）を選んでください。");
   const req = state.settings.required;
   const vals = { text: $("fText").value.trim(), name, industry: $("fIndustry").value, topic: $("fTopic").value, note: $("fNote").value.trim() };
   const LABEL = { text: "テキスト", name: "予約者（登録者）", industry: "業種（大分類）", topic: "相談事項", note: "備考" };

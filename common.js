@@ -40,11 +40,13 @@ export const DEFAULT_SETTINGS = {
   industries: ["製造業", "卸売業", "小売業", "サービス業", "建設業"],
   topics: ["貿易関連", "海外進出・投資関連", "企業紹介・情報提供他"],
   // 必須にするかどうか（日付・時刻・対象アイテム・色は常に必須）
-  required: { text: false, name: false, industry: false, topic: false, note: false },
+  required: { color: true, text: false, name: false, industry: false, topic: false, note: false },
 };
 
+// 管理画面で必須を切り替えられる項目（日付・時刻・対象アイテムは予約に欠かせないため常に必須）
+export const ALWAYS_REQUIRED = [["date", "日付"], ["time", "時刻"], ["item", "対象アイテム"]];
 export const OPTIONAL_FIELDS = [
-  ["text", "テキスト"], ["name", "予約者（登録者）"], ["industry", "業種（大分類）"], ["topic", "相談事項"], ["note", "備考"],
+  ["color", "色（団体）"], ["text", "テキスト"], ["name", "予約者（登録者）"], ["industry", "業種（大分類）"], ["topic", "相談事項"], ["note", "備考"],
 ];
 
 export const TYPE_LABEL = { room: "相談室", equip: "ジェトロ" };
