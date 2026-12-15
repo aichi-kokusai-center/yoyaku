@@ -332,7 +332,7 @@ body:has(.drag-ghost), body:has(.drag-ghost) * { cursor: grabbing !important; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body { background: #fff; font-size: 11px; }
   .header, .toolbar, .side, .splitter, .modal-bg, .size-ctl { display: none !important; }
-  .main-layout { display: block; }
+  .main-layout { display: block; min-height: 0; }
   .legend { padding: 0 0 4px; }
   .legend span[style] { display: none; }
   .print-head { display: block; font-size: 15px; font-weight: bold; margin-bottom: 4px; }
