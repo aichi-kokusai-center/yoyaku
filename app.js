@@ -563,6 +563,44 @@ $("chartWrap").addEventListener("pointerup", (e) => finishLaneDrag(e, false));
 $("chartWrap").addEventListener("pointercancel", (e) => finishLaneDrag(e, true));
 
 // ---------------------------------------------------------------
+//  スマホの「戻る」ボタン
+//  予約の詳細・予約フォームを開いたら履歴を1つ積み、
+//  戻るボタンではページから出ずに、その画面を閉じます。
+//  （予約表そのものの画面で戻ったときは、ふつうどおりブラウザに任せます）
+// ---------------------------------------------------------------
+let skipPop = 0; // 自分で history.back() したときの popstate は無視する
+const layerOpen = () => !!history.state?.yoyakuLayer;
+function openLayer(name) {
+  if (layerOpen()) history.replaceState({ yoyakuLayer: name }, "");
+  else history.pushState({ yoyakuLayer: name }, "");
+}
+// ボタンなどで閉じたとき：積んだ履歴を取り除く
+function closeLayer() {
+  if (!layerOpen()) return;
+  skipPop++;
+  history.back();
+}
+// 画面を開いたまま再読み込みしたときは、履歴の印を消しておく
+if (layerOpen()) history.replaceState(null, "");
+
+window.addEventListener("popstate", () => {
+  if (skipPop) { skipPop--; return; }
+  if (!$("formModal").classList.contains("hidden")) {
+    closeTimePop();
+    if (formSnapshot() !== form.snapshot
+      && !confirm(`入力した内容は、まだ保存されていません。\n入力内容を破棄して、${form.mode === "edit" ? "変更画面" : "予約フォーム"}を閉じますか？`)) {
+      history.pushState({ yoyakuLayer: "form" }, ""); // 閉じずにそのまま
+      return;
+    }
+    closeForm(true);
+  } else if (!$("detailModal").classList.contains("hidden")) {
+    closeDetail(true);
+  } else if (layerOpen()) {
+    history.replaceState(null, ""); // 「進む」で戻ってきたときは何も開かない
+  }
+});
+
+// ---------------------------------------------------------------
 //  予約の詳細（予約を押したときに表示。ここから編集・削除）
 // ---------------------------------------------------------------
 const detail = { r: null, others: [] };
@@ -590,6 +628,7 @@ async function openDetail(r) {
   $("detailGroupWrap").classList.add("hidden");
   $("detailGroupDel").checked = false;
   $("detailModal").classList.remove("hidden");
+  openLayer("detail");
   $("detailCloseBtn").focus();
 
   // 同時に登録した予約（複数日・複数アイテム）があるか調べる
@@ -605,16 +644,19 @@ async function openDetail(r) {
     } catch (err) { console.warn(err); }
   }
 }
-function closeDetail() {
+// keepHistory：履歴はそのままにする（戻るボタンで閉じたとき・続けて編集画面を開くとき）
+function closeDetail(keepHistory = false) {
+  if ($("detailModal").classList.contains("hidden")) return;
   $("detailModal").classList.add("hidden");
   detail.r = null;
+  if (!keepHistory) closeLayer();
 }
-$("detailCloseBtn").addEventListener("click", closeDetail);
+$("detailCloseBtn").addEventListener("click", () => closeDetail());
 $("detailModal").addEventListener("mousedown", (e) => { if (e.target === $("detailModal")) closeDetail(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("detailModal").classList.contains("hidden")) closeDetail(); });
 $("detailEditBtn").addEventListener("click", () => {
   const r = detail.r;
-  closeDetail();
+  closeDetail(!!r); // 編集画面に切り替えるときは、戻るで予約表に戻れるよう履歴を1つのまま使う
   if (r) openForm({ edit: r });
 });
 $("detailDelBtn").addEventListener("click", async () => {
@@ -781,6 +823,8 @@ async function openForm({ edit = null, dates = [], itemIds = [], start = null, e
   renderItemPanel();
   renderColorList();
   $("formModal").classList.remove("hidden");
+  openLayer("form");
+  form.snapshot = formSnapshot();
   if (form.itemIds.size && !matchMedia("(pointer: coarse)").matches) $("fText").focus();
 
   // 同時に登録した予約（複数日・複数アイテム）があるか調べる
@@ -797,13 +841,21 @@ async function openForm({ edit = null, dates = [], itemIds = [], start = null, e
   }
 }
 
-function closeForm() {
+function closeForm(keepHistory = false) {
+  if ($("formModal").classList.contains("hidden")) return;
+  closeTimePop();
   $("formModal").classList.add("hidden");
   form.edit = null;
   laneDrag.box?.remove();
   laneDrag.box = null;
+  if (!keepHistory) closeLayer();
 }
-$("cancelBtn").addEventListener("click", closeForm);
+// 入力内容を文字にまとめたもの（開いたときと比べて、変更があるか調べる）
+function formSnapshot() {
+  return JSON.stringify([[...form.dates].sort(), [...form.itemIds].sort(), form.org,
+    ...["fStart", "fEnd", "fText", "fName", "fIndustry", "fTopic", "fNote"].map((id) => $(id).value.trim())]);
+}
+$("cancelBtn").addEventListener("click", () => closeForm());
 $("formModal").addEventListener("mousedown", (e) => { if (e.target === $("formModal")) closeForm(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("formModal").classList.contains("hidden")) closeForm(); });
 

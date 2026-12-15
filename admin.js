@@ -47,7 +47,7 @@ $("logoutBtn").addEventListener("click", async () => {
   unsubs.forEach((f) => f());
   unsubs = [];
   await signOut(auth);
-  location.href = "index.html";
+  goToTop();
 });
 
 async function start() {
@@ -82,11 +82,13 @@ async function start() {
       itemsShown = true;
     }),
   );
+  startHistory();
 }
 
 // ---------------- 左の目次 ----------------
 // 「すべて」：全部を縦に並べて表示／それ以外：押した項目だけを表示
 const cards = [...document.querySelectorAll(".card[data-nav]")];
+const curSection = () => sessionStorage.getItem("yoyaku.adminSec") || "all";
 function showSection(name) {
   sessionStorage.setItem("yoyaku.adminSec", name);
   cards.forEach((c) => c.classList.toggle("hidden", name !== "all" && c.dataset.nav !== name));
@@ -101,9 +103,73 @@ $("adminNav").addEventListener("click", (e) => {
   const name = b.dataset.sec;
   // 別の項目を選ぶと、保存していない項目が見えなくなるので確認する
   const hidden = dirtySections().filter((x) => name !== "all" && x.nav !== name);
-  confirmLeave(hidden).then((ok) => { if (ok) showSection(name); });
+  confirmLeave(hidden).then((ok) => {
+    if (!ok || name === curSection()) return;
+    showSection(name);
+    pushSection(name);
+  });
 });
-showSection(sessionStorage.getItem("yoyaku.adminSec") || "all");
+showSection(curSection());
+
+// ---------------- スマホの「戻る」ボタン ----------------
+// 目次で項目を移動するたびに履歴を積み、戻るボタンで前の項目に戻ります。
+// 最初の項目で戻ると、予約表へ戻ります（保存していない変更があれば確認画面）。
+// 履歴の state：{ adminBase: true, depth: 0 }（管理画面の入口）／{ sec: 項目名, depth: 何個目か }
+function pushSection(name) {
+  const depth = (history.state?.depth ?? 0) + 1;
+  history.pushState({ sec: name, depth }, "");
+}
+function startHistory() {
+  if (history.state?.sec) { history.replaceState({ ...history.state, sec: curSection() }, ""); return; } // 再読み込みしたとき
+  history.replaceState({ adminBase: true, depth: 0 }, "");
+  pushSection(curSection());
+}
+// 予約表へ移動する。予約表から来たときは履歴を戻る（予約表で戻ると、管理画面に戻らずアプリを抜けられる）
+function goToTop() {
+  let fromTop = false;
+  try { fromTop = !!document.referrer && new URL(document.referrer).origin === location.origin && !/admin\.html/.test(document.referrer); } catch {}
+  const depth = history.state?.depth;
+  if (fromTop && depth != null) {
+    history.go(-(depth + 1));
+    setTimeout(() => location.replace("index.html"), 1500); // 戻れなかったとき
+  } else {
+    location.href = "index.html";
+  }
+}
+let popBusy = false;
+window.addEventListener("popstate", async (e) => {
+  if ($("mainView").classList.contains("hidden") || leaving) return;
+  const cur = curSection();
+  // 確認画面が出ているときに戻った：キャンセル扱い
+  if (!$("unsavedModal").classList.contains("hidden")) {
+    const busy = popBusy; // 戻るボタンで出た確認画面なら、その処理が元に戻す
+    $("unsavedCancelBtn").click();
+    if (!busy) pushSection(cur);
+    return;
+  }
+  if (popBusy) return;
+  popBusy = true;
+  try {
+    const st = e.state || {};
+    if (st.sec) {
+      const hidden = dirtySections().filter((x) => st.sec !== "all" && x.nav !== st.sec);
+      if (await confirmLeave(hidden)) showSection(st.sec);
+      else pushSection(cur);
+    } else {
+      // 管理画面の入口まで戻った：予約表へ
+      if (await confirmLeave(dirtySections())) {
+        leaving = true;
+        await waitPending();
+        history.back();
+        setTimeout(() => { if (location.pathname.endsWith("admin.html")) location.replace("index.html"); }, 1500);
+      } else {
+        pushSection(cur);
+      }
+    }
+  } finally {
+    popBusy = false;
+  }
+});
 
 // ---------------- アイテム ----------------
 $("itemTabs").addEventListener("click", (e) => {
@@ -460,7 +526,7 @@ $("backLink").addEventListener("click", async (e) => {
   if (!(await confirmLeave(dirtySections()))) return;
   leaving = true;
   await waitPending();
-  location.href = "index.html";
+  goToTop();
 });
 
 // タブを閉じる・再読み込みするとき（ブラウザの確認画面が出ます）
