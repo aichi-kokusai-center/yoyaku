@@ -8,7 +8,7 @@ import {
   signInWithEmailAndPassword, signOut, updatePassword, reauthenticateWithCredential, EmailAuthProvider,
   getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
   onSnapshot, query, where, writeBatch,
-  esc, errMsg, normalizeSettings, DEFAULT_SETTINGS, DEFAULT_ITEMS, OPTIONAL_FIELDS, ALWAYS_REQUIRED, ADMIN_ID, USER_ID, ID_DOMAIN, makeSortable,
+  esc, errMsg, normalizeSettings, DEFAULT_SETTINGS, DEFAULT_ITEMS, OPTIONAL_FIELDS, REQUIRED_VERSION, ADMIN_ID, USER_ID, ID_DOMAIN, makeSortable,
 } from "./common.js";
 
 const adminApp = initializeApp(firebaseConfig, "admin");
@@ -220,9 +220,7 @@ function showSettings() {
   choiceDraft = { industries: [...settings.industries], topics: [...settings.topics] };
   renderChoices();
   $("sTitle").value = settings.title;
-  $("reqBoxes").innerHTML = ALWAYS_REQUIRED.map(([, label]) =>
-    `<label style="min-width:0;margin-right:14px;color:#777" title="予約に欠かせないため、外せません"><input type="checkbox" checked disabled> ${label}</label>`).join("")
-    + OPTIONAL_FIELDS.map(([k, label]) =>
+  $("reqBoxes").innerHTML = OPTIONAL_FIELDS.map(([k, label]) =>
     `<label style="min-width:0;margin-right:14px"><input type="checkbox" data-k="${k}"${settings.required[k] ? " checked" : ""}> ${label}</label>`).join("");
   const opts = (sel) => [...Array(25)].map((_, h) => `<option value="${h}"${h === sel ? " selected" : ""}>${h}</option>`).join("");
   $("sStart").innerHTML = opts(settings.startHour);
@@ -324,7 +322,7 @@ $("saveViewBtn").addEventListener("click", () => {
 $("saveReqBtn").addEventListener("click", () => {
   const required = {};
   $("reqBoxes").querySelectorAll("input[data-k]").forEach((c) => { required[c.dataset.k] = c.checked; });
-  saveSettings({ required }, "reqMsg");
+  saveSettings({ required, requiredVersion: REQUIRED_VERSION }, "reqMsg");
 });
 
 // ---------------- パスワード変更 ----------------

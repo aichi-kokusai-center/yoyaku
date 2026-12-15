@@ -912,17 +912,27 @@ $("colorList").addEventListener("change", (e) => {
 $("resForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const err = (m) => { $("formErr").textContent = m; };
-  const dates = [...form.dates].sort();
+  const req = state.settings.required;
+  let dates = [...form.dates].sort();
   const itemIds = [...form.itemIds];
-  const start = parseTime($("fStart").value);
-  const end = parseTime($("fEnd").value);
+  const sRaw = $("fStart").value.trim(), eRaw = $("fEnd").value.trim();
+  let start = parseTime(sRaw);
+  let end = parseTime(eRaw);
   const name = $("fName").value.trim();
-  if (!dates.length) return err("日付を選んでください。");
+  if (!dates.length) {
+    if (req.date) return err("日付を選んでください。");
+    dates = [state.date]; // 必須でないときは、予約表で表示している日にする
+  }
+  if (!sRaw && !eRaw && !req.time) {
+    // 必須でないときは、よく使う時間帯の予約にする
+    start = state.settings.startHour * 60;
+    end = state.settings.endHour * 60;
+    if (start >= end) { start = 0; end = 24 * 60; }
+  }
   if (start == null || end == null) return err("時刻は「09:00」のように、半角数字・24時間表記で入力してください。");
   if (start >= end) return err("終了時刻は、開始時刻より後にしてください。");
-  if (!itemIds.length) return err("対象アイテムを選んでください。");
-  if (!form.org && state.settings.required.color) return err("色（団体）を選んでください。");
-  const req = state.settings.required;
+  if (!itemIds.length) return err(req.item ? "対象アイテムを選んでください。" : "対象アイテムを選んでください（予約表のどこに表示するか決めるために必要です）。");
+  if (!form.org && req.color) return err("色（団体）を選んでください。");
   const vals = { text: $("fText").value.trim(), name, industry: $("fIndustry").value, topic: $("fTopic").value, note: $("fNote").value.trim() };
   const LABEL = { text: "テキスト", name: "予約者（登録者）", industry: "業種（大分類）", topic: "相談事項", note: "備考" };
   for (const k of Object.keys(LABEL)) if (req[k] && !vals[k]) return err(`「${LABEL[k]}」を入力してください。`);
