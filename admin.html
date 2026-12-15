@@ -28,11 +28,13 @@
     </form>
   </div>
 
-  <div id="mainView" class="admin-main hidden">
+  <div id="mainView" class="admin-layout hidden">
+    <nav class="admin-nav" id="adminNav"></nav>
+    <div class="admin-main">
     <div class="ok-msg" id="initMsg"></div>
 
     <!-- アイテム -->
-    <div class="card">
+    <div class="card" data-nav="アイテム">
       <h3>アイテム（相談室・ジェトロ）</h3>
       <div class="tabs" id="itemTabs">
         <button class="btn on" data-type="room">相談室</button>
@@ -53,7 +55,7 @@
     </div>
 
     <!-- 色（団体） -->
-    <div class="card">
+    <div class="card" data-nav="色（団体）">
       <h3>色（団体）</h3>
       <table class="admin-table">
         <thead><tr><th style="width:60px">順番</th><th>団体名</th><th style="width:80px">色</th><th style="width:70px"></th></tr></thead>
@@ -68,7 +70,7 @@
     </div>
 
     <!-- 選択肢 -->
-    <div class="card">
+    <div class="card" data-nav="業種・相談事項">
       <h3>業種・相談事項の選択肢</h3>
       <div style="display:flex;gap:20px;flex-wrap:wrap">
         <div><b>業種（大分類）</b><br><textarea id="industries" rows="7" style="width:260px"></textarea></div>
@@ -79,7 +81,7 @@
     </div>
 
     <!-- 必須項目 -->
-    <div class="card">
+    <div class="card" data-nav="必須項目">
       <h3>予約フォームの必須項目</h3>
       <div class="form-line" id="reqBoxes"></div>
       <div class="note">チェックを入れた項目は、入力しないと予約を登録できません。日付・時刻・対象アイテムは予約に欠かせないため、常に必須です。色（団体）のチェックを外すと、予約フォームで「なし」も選べるようになります。</div>
@@ -87,7 +89,7 @@
     </div>
 
     <!-- 表示設定 -->
-    <div class="card">
+    <div class="card" data-nav="表示の設定">
       <h3>表示の設定</h3>
       <div class="form-line"><label>予約表のタイトル</label><input type="text" id="sTitle" style="flex:1;min-width:240px"></div>
       <div class="form-line"><label>よく使う時間帯</label>
@@ -97,7 +99,7 @@
     </div>
 
     <!-- パスワード -->
-    <div class="card">
+    <div class="card" data-nav="利用者用パスワード">
       <h3>利用者用パスワードの変更</h3>
       <div class="note" style="margin:0 0 8px">予約表にログインするときに、利用者全員が共通で使うパスワードです。</div>
       <div class="form-line"><label>現在のパスワード</label><input type="password" id="uCur" autocomplete="off"></div>
@@ -108,7 +110,7 @@
       <div class="error" id="uErr"></div><div class="ok-msg" id="uMsg"></div>
     </div>
 
-    <div class="card">
+    <div class="card" data-nav="管理者パスワード">
       <h3>管理者パスワードの変更</h3>
       <div class="form-line"><label>現在の管理者パスワード</label><input type="password" id="aCur" autocomplete="off"></div>
       <div class="form-line"><label>新しい管理者パスワード</label><input type="password" id="aNew" autocomplete="new-password"></div>
@@ -118,12 +120,13 @@
     </div>
 
     <!-- メンテナンス -->
-    <div class="card">
+    <div class="card" data-nav="うまく予約できないとき">
       <h3>うまく予約できないとき</h3>
       <div class="note" style="margin-bottom:8px">予約が入っていないのに「ほかの予約と時間が重なっている」と表示される場合は、このボタンを押してください。<br>
         二重予約を防ぐためのデータを、現在の予約をもとに作り直します（予約は削除されません）。</div>
       <button class="btn" id="rebuildBtn" type="button">二重予約チェック用データを作り直す</button>
       <span class="ok-msg" id="rebuildMsg"></span>
+    </div>
     </div>
   </div>
 

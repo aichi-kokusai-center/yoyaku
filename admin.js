@@ -74,6 +74,23 @@ async function start() {
   );
 }
 
+// ---------------- 左の目次 ----------------
+// 「すべて」：全部を縦に並べて表示／それ以外：押した項目だけを表示
+const cards = [...document.querySelectorAll(".card[data-nav]")];
+function showSection(name) {
+  sessionStorage.setItem("yoyaku.adminSec", name);
+  cards.forEach((c) => c.classList.toggle("hidden", name !== "all" && c.dataset.nav !== name));
+  $("adminNav").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.sec === name));
+  window.scrollTo(0, 0);
+}
+$("adminNav").innerHTML = `<button type="button" data-sec="all">すべて</button>`
+  + cards.map((c) => `<button type="button" data-sec="${esc(c.dataset.nav)}">${esc(c.dataset.nav)}</button>`).join("");
+$("adminNav").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-sec]");
+  if (b) showSection(b.dataset.sec);
+});
+showSection(sessionStorage.getItem("yoyaku.adminSec") || "all");
+
 // ---------------- アイテム ----------------
 $("itemTabs").addEventListener("click", (e) => {
   const t = e.target.closest("button")?.dataset.type;
