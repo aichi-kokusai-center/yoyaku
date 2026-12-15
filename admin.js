@@ -25,6 +25,7 @@ let items = [];
 let itemTab = "room";
 let orgsDraft = [];
 let unsubs = [];
+let itemsShown = false;
 
 // ---------------- ログイン ----------------
 $("loginForm").addEventListener("submit", async (e) => {
@@ -77,7 +78,8 @@ async function start() {
     onSnapshot(collection(db, "items"), (s) => {
       items = s.docs.map((d) => ({ id: d.id, ...d.data() }))
         .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || String(a.name).localeCompare(String(b.name), "ja"));
-      renderItems();
+      if (!itemsShown || !itemsDirty()) resetItems();
+      itemsShown = true;
     }),
   );
 }
@@ -113,8 +115,18 @@ $("itemTabs").addEventListener("click", (e) => {
   renderItems();
 });
 
+// アイテムは「下書き」(itemsDraft) を画面で編集し、「アイテムの設定を保存」で確定する
+let itemsDraft = [];
+let newSeq = 0;
+const itemKey = (list) => JSON.stringify(list.map((i) => [i.id, String(i.name).trim(), i.type || "room"]));
+function itemsDirty() { return itemKey(itemsDraft) !== itemKey(items); }
+function resetItems() {
+  itemsDraft = items.map((i) => ({ id: i.id, name: i.name, type: i.type || "room" }));
+  renderItems();
+}
+
 function tabItems() {
-  return items.filter((i) => (i.type || "room") === itemTab);
+  return itemsDraft.filter((i) => i.type === itemTab);
 }
 
 function renderItems() {
@@ -124,83 +136,94 @@ function renderItems() {
     $("itemRows").innerHTML = `<tr><td colspan="4" style="text-align:center;color:#777;padding:14px">まだ登録されていません。下の欄から追加してください。</td></tr>`;
     return;
   }
-  $("itemRows").innerHTML = list.map((it, i) => `
+  $("itemRows").innerHTML = list.map((it) => `
     <tr data-id="${esc(it.id)}">
       <td class="drag-cell"><span class="drag-handle" title="つかんで上下にドラッグすると、順番を変更できます">☰</span></td>
       <td><input type="text" data-field="name" value="${esc(it.name)}"></td>
       <td><select data-field="type">
-        <option value="room"${(it.type || "room") === "room" ? " selected" : ""}>相談室</option>
+        <option value="room"${it.type === "room" ? " selected" : ""}>相談室</option>
         <option value="equip"${it.type === "equip" ? " selected" : ""}>ジェトロ</option>
       </select></td>
       <td><button class="btn small danger" data-act="del">削除</button></td>
     </tr>`).join("");
 }
 
-$("itemRows").addEventListener("change", async (e) => {
+const draftItem = (id) => itemsDraft.find((i) => i.id === id);
+$("itemRows").addEventListener("input", (e) => {
   const tr = e.target.closest("tr");
-  const field = e.target.dataset.field;
-  if (!tr || !field) return;
-  let value = e.target.value.trim();
-  if (field === "name" && !value) { $("itemErr").textContent = "アイテム名を入力してください。"; renderItems(); return; }
-  $("itemErr").textContent = "";
-  try {
-    const data = { [field]: value };
-    if (field === "type") data.order = nextOrder(value);
-    await track(updateDoc(doc(db, "items", tr.dataset.id), data));
-  } catch (err) { $("itemErr").textContent = errMsg(err); }
+  if (tr && e.target.dataset.field === "name") draftItem(tr.dataset.id).name = e.target.value;
+});
+$("itemRows").addEventListener("change", (e) => {
+  const tr = e.target.closest("tr");
+  if (!tr || e.target.dataset.field !== "type") return;
+  // 種別を変えたアイテムは、移った先の一覧のいちばん下へ
+  const it = draftItem(tr.dataset.id);
+  itemsDraft.splice(itemsDraft.indexOf(it), 1);
+  it.type = e.target.value;
+  itemsDraft.push(it);
+  renderItems();
 });
 
 $("itemRows").addEventListener("click", async (e) => {
   const btn = e.target.closest("button[data-act]");
-  if (!btn) return;
-  const id = btn.closest("tr").dataset.id;
-  const list = tabItems();
-  const it = list.find((i) => i.id === id);
+  if (!btn || btn.dataset.act !== "del") return;
+  const it = draftItem(btn.closest("tr").dataset.id);
   $("itemErr").textContent = "";
   try {
-    if (btn.dataset.act === "del") {
-      const snap = await getDocs(query(collection(db, "reservations"), where("itemId", "==", id)));
-      const msg = `「${it.name}」を削除しますか？` + (snap.size ? `\n\nこのアイテムには予約が ${snap.size} 件あります。削除すると、これらの予約は予約表に表示されなくなります。` : "");
-      if (!confirm(msg)) return;
-      await deleteDoc(doc(db, "items", id));
-    }
+    let count = 0;
+    if (!it.id.startsWith("new-")) count = (await getDocs(query(collection(db, "reservations"), where("itemId", "==", it.id)))).size;
+    const msg = `「${it.name}」を一覧から外しますか？\n（「アイテムの設定を保存」を押すと確定します）`
+      + (count ? `\n\nこのアイテムには予約が ${count} 件あります。削除すると、これらの予約は予約表に表示されなくなります。` : "");
+    if (!confirm(msg)) return;
+    itemsDraft.splice(itemsDraft.indexOf(it), 1);
+    renderItems();
   } catch (err) { $("itemErr").textContent = errMsg(err); }
 });
 
-// ドラッグ＆ドロップで並べ替え → すぐ保存
-makeSortable($("itemRows"), async (rows) => {
-  const ids = rows.map((r) => r.dataset.id);
-  ids.forEach((id, i) => { const it = items.find((x) => x.id === id); if (it) it.order = (i + 1) * 10; });
-  items.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-  $("itemErr").textContent = "";
-  try {
-    const batch = writeBatch(db);
-    ids.forEach((id, i) => batch.update(doc(db, "items", id), { order: (i + 1) * 10 }));
-    await track(batch.commit());
-  } catch (err) { $("itemErr").textContent = "順番を保存できませんでした：" + errMsg(err); }
+// ドラッグ＆ドロップで並べ替え（「アイテムの設定を保存」で確定）
+makeSortable($("itemRows"), (rows) => {
+  const moved = rows.map((r) => draftItem(r.dataset.id));
+  let k = 0;
+  itemsDraft = itemsDraft.map((i) => (i.type === itemTab ? moved[k++] : i));
+  renderItems();
 });
 
-function nextOrder(type) {
-  const list = items.filter((i) => (i.type || "room") === type);
-  return list.length ? Math.max(...list.map((i) => i.order ?? 0)) + 10 : 10;
-}
-
-// 入力欄のアイテムを追加する。成功なら ""、失敗ならエラー文を返す
-async function addItem() {
+// 入力欄のアイテムを一覧に加える（保存はまだ）
+function addItemToDraft() {
   const name = $("newItemName").value.trim();
   const type = $("newItemType").value;
   if (!name) return "アイテム名を入力してください。";
-  try {
-    await track(addDoc(collection(db, "items"), { name, type, order: nextOrder(type) }));
-    $("newItemName").value = "";
-    if (type !== itemTab) $("itemTabs").querySelector(`[data-type=${type}]`).click();
-    return "";
-  } catch (err) { return errMsg(err); }
+  itemsDraft.push({ id: "new-" + ++newSeq, name, type });
+  $("newItemName").value = "";
+  if (type !== itemTab) $("itemTabs").querySelector(`[data-type=${type}]`).click();
+  else renderItems();
+  return "";
 }
-$("addItemForm").addEventListener("submit", async (e) => {
+$("addItemForm").addEventListener("submit", (e) => {
   e.preventDefault();
-  $("itemErr").textContent = await addItem();
+  $("itemErr").textContent = addItemToDraft();
 });
+
+// アイテムの設定を保存。成功なら ""、失敗ならエラー文を返す
+async function saveItems() {
+  if ($("newItemName").value.trim()) addItemToDraft();
+  if (itemsDraft.some((i) => !String(i.name).trim())) return fail("itemMsg", "アイテム名が空の行があります。名前を入力してください。");
+  try {
+    const batch = writeBatch(db);
+    const keep = new Set(itemsDraft.map((i) => i.id));
+    items.forEach((i) => { if (!keep.has(i.id)) batch.delete(doc(db, "items", i.id)); });
+    itemsDraft.forEach((i, n) => {
+      const data = { name: String(i.name).trim(), type: i.type, order: (n + 1) * 10 };
+      if (i.id.startsWith("new-")) batch.set(doc(collection(db, "items")), data);
+      else batch.update(doc(db, "items", i.id), data);
+    });
+    await track(batch.commit());
+    resetItems();
+    flash("itemMsg", "保存しました。");
+    return "";
+  } catch (err) { return fail("itemMsg", "保存できませんでした：" + errMsg(err)); }
+}
+$("saveItemsBtn").addEventListener("click", () => saveItems());
 
 // 初期アイテム（りざぶ郎と同じ一覧）を一度だけ追加する。
 // すでに同じ名前のアイテムがあれば追加しない。追加済みかは settings.itemsSeeded で判断。
@@ -279,11 +302,10 @@ $("orgRows").addEventListener("click", (e) => {
   }
   renderOrgs();
 });
-// ドラッグ＆ドロップで並べ替え → すぐ保存
+// ドラッグ＆ドロップで並べ替え（「団体の設定を保存」で確定）
 makeSortable($("orgRows"), (rows) => {
   orgsDraft = rows.map((r) => orgsDraft[Number(r.dataset.i)]);
   renderOrgs();
-  saveOrgs("順番を保存しました。");
 });
 $("addOrgBtn").addEventListener("click", () => { orgsDraft.push({ name: "", color: "#88aaff" }); renderOrgs(); });
 
@@ -338,7 +360,6 @@ for (const [key, id] of Object.entries(CHOICE_BODY)) {
   makeSortable($(id), (rows) => {
     choiceDraft[key] = rows.map((r) => choiceDraft[key][Number(r.dataset.i)]);
     renderChoices();
-    saveChoices("順番を保存しました。");
   });
 }
 document.querySelectorAll("[data-add]").forEach((b) => b.addEventListener("click", () => {
@@ -366,7 +387,6 @@ $("saveReqBtn").addEventListener("click", () => saveReq());
 
 // ---------------- 保存忘れの確認 ----------------
 // 「〜を保存」ボタンを押すまで確定しない項目に、変更が残っていないかを調べる。
-// （名前・種別の変更やドラッグでの並べ替えは、その場で保存されるので対象外）
 function orgsDirty() { return JSON.stringify(cleanOrgs(orgsDraft)) !== JSON.stringify(cleanOrgs(settings.orgs)); }
 function choicesDirty() {
   return JSON.stringify([cleanList(choiceDraft.industries), cleanList(choiceDraft.topics)])
@@ -382,8 +402,8 @@ function viewDirty() {
   return v.title !== settings.title || v.startHour !== settings.startHour || v.endHour !== settings.endHour;
 }
 const SECTIONS = [
-  { nav: "アイテム", label: "アイテムの追加（入力した名前が、まだ追加されていません）",
-    dirty: () => $("newItemName").value.trim() !== "", save: addItem, reset: () => { $("newItemName").value = ""; } },
+  { nav: "アイテム", label: "アイテム",
+    dirty: () => itemsDirty() || $("newItemName").value.trim() !== "", save: saveItems, reset: () => { $("newItemName").value = ""; resetItems(); } },
   { nav: "色（団体）", label: "色（団体）", dirty: orgsDirty, save: () => saveOrgs(), reset: resetOrgs },
   { nav: "業種・相談事項", label: "業種・相談事項の選択肢", dirty: choicesDirty, save: () => saveChoices(), reset: resetChoices },
   { nav: "必須項目", label: "予約フォームの必須項目", dirty: reqDirty, save: saveReq, reset: resetReq },

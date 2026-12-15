@@ -48,10 +48,11 @@
         <b>追加：</b>
         <select id="newItemType"><option value="room">相談室</option><option value="equip">ジェトロ</option></select>
         <input type="text" id="newItemName" placeholder="例：【県・ジェトロ】ライブラリー（会議スペース）" style="flex:1;min-width:240px">
-        <button class="btn primary" type="submit">追加する</button>
+        <button class="btn" type="submit">一覧に追加</button>
       </form>
-      <div class="note">名前・種別は、変更すると自動で保存されます。<br>表示の順番は、左端の「☰」をつかんで上下にドラッグすると変更できます（自動で保存されます）。</div>
       <div class="error" id="itemErr"></div>
+      <div class="note">名前・種別の変更、追加、削除のあとは「アイテムの設定を保存」を押してください。<br>表示の順番は、左端の「☰」をつかんで上下にドラッグすると変更できます。</div>
+      <div class="form-line"><button class="btn primary" id="saveItemsBtn" type="button">アイテムの設定を保存</button><span class="ok-msg" id="itemMsg"></span></div>
     </div>
 
     <!-- 色（団体） -->
@@ -66,7 +67,7 @@
         <button class="btn primary" id="saveOrgBtn" type="button">団体の設定を保存</button>
         <span class="ok-msg" id="orgMsg"></span>
       </div>
-      <div class="note">団体名・色を変更したときや団体を追加したときは、「団体の設定を保存」を押してください。<br>表示の順番は、左端の「☰」をつかんで上下にドラッグすると変更できます（自動で保存されます）。<br>※団体名を変更すると、変更前に登録した予約は、新しい色で表示されません。</div>
+      <div class="note">団体名・色の変更、団体の追加・削除のあとは、「団体の設定を保存」を押してください。<br>表示の順番は、左端の「☰」をつかんで上下にドラッグすると変更できます（変更後は「団体の設定を保存」を押してください）。<br>※団体名を変更すると、変更前に登録した予約は、新しい色で表示されません。</div>
     </div>
 
     <!-- 選択肢 -->
@@ -80,7 +81,7 @@
           <table class="admin-table"><tbody id="topicRows"></tbody></table>
           <button class="btn small" type="button" data-add="topics" style="margin-top:6px">＋ 追加</button></div>
       </div>
-      <div class="note">変更・追加・削除のあとは「選択肢を保存」を押してください。<br>表示の順番は、左端の「☰」をつかんで上下にドラッグすると変更できます（自動で保存されます）。</div>
+      <div class="note">変更・追加・削除・並べ替えのあとは「選択肢を保存」を押してください。<br>表示の順番は、左端の「☰」をつかんで上下にドラッグすると変更できます。</div>
       <div class="form-line"><button class="btn primary" id="saveChoicesBtn" type="button">選択肢を保存</button><span class="ok-msg" id="choicesMsg"></span></div>
     </div>
 
@@ -136,10 +137,10 @@
   <!-- 保存していない変更があるときの確認 -->
   <div class="modal-bg hidden" id="unsavedModal">
     <div class="modal unsaved-modal">
-      <h2>保存されていない変更があります</h2>
+      <h2>変更が保存されていません</h2>
       <p>次の設定が、まだ保存されていません。</p>
       <ul id="unsavedList"></ul>
-      <p>保存してから移動しますか？</p>
+      <p>このまま移動すると、変更は消えてしまいます。よろしいですか？</p>
       <div class="error" id="unsavedErr"></div>
       <div class="buttons">
         <button type="button" class="btn primary" id="unsavedSaveBtn">保存して移動</button>
