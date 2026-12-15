@@ -3,6 +3,7 @@
 // =============================================================
 import {
   firebaseConfig, initializeApp, getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged,
+  setPersistence, browserLocalPersistence, browserSessionPersistence,
   getFirestore, collection, doc, getDocs, onSnapshot, query, where, runTransaction, serverTimestamp,
   esc, ymd, parseYmd, addDays, jpDate, shortDate, weekday, parseTime, hhmm, hm, idToEmail, errMsg,
   normalizeSettings, textColorFor, ADMIN_ID, ID_DOMAIN, TYPE_LABEL,
@@ -40,7 +41,10 @@ onAuthStateChanged(auth, (user) => {
     $("loginView").classList.remove("hidden");
     $("mainView").classList.add("hidden");
     ["who", "logoutBtn", "adminLink"].forEach((id) => $(id).classList.add("hidden"));
-    $("loginId").focus();
+    const savedId = localStorage.getItem("yoyaku.loginId");
+    if (savedId && !$("loginId").value) $("loginId").value = savedId;
+    $("loginKeep").checked = localStorage.getItem("yoyaku.keep") !== "0";
+    ($("loginId").value ? $("loginPw") : $("loginId")).focus();
     return;
   }
   $("loginView").classList.add("hidden");
@@ -55,7 +59,13 @@ $("loginForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   $("loginErr").textContent = "";
   try {
+    // チェックあり：ログインしたまま／なし：ブラウザを閉じるとログアウト
+    const keep = $("loginKeep").checked;
+    await setPersistence(auth, keep ? browserLocalPersistence : browserSessionPersistence);
     await signInWithEmailAndPassword(auth, idToEmail($("loginId").value), $("loginPw").value);
+    localStorage.setItem("yoyaku.keep", keep ? "1" : "0");
+    if (keep) localStorage.setItem("yoyaku.loginId", $("loginId").value.trim());
+    else localStorage.removeItem("yoyaku.loginId");
     $("loginPw").value = "";
   } catch (err) {
     $("loginErr").textContent = errMsg(err);

@@ -4,7 +4,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 import {
   getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged,
-  initializeAuth, inMemoryPersistence, browserLocalPersistence,
+  initializeAuth, inMemoryPersistence, browserLocalPersistence, browserSessionPersistence, setPersistence,
   updatePassword, reauthenticateWithCredential, EmailAuthProvider,
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import {
@@ -63,7 +63,7 @@ export const DEFAULT_ITEMS = [
 
 export {
   initializeApp, getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged,
-  initializeAuth, inMemoryPersistence, browserLocalPersistence,
+  initializeAuth, inMemoryPersistence, browserLocalPersistence, browserSessionPersistence, setPersistence,
   updatePassword, reauthenticateWithCredential, EmailAuthProvider,
   getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
   onSnapshot, query, where, orderBy, runTransaction, serverTimestamp, writeBatch,

@@ -26,9 +26,11 @@
       <input id="loginId" name="username" type="text" autocomplete="username" autocapitalize="off" required>
       <label for="loginPw">パスワード</label>
       <input id="loginPw" name="password" type="password" autocomplete="current-password" required>
+      <label class="check-line"><input type="checkbox" id="loginKeep" checked> ログイン情報を保存する</label>
       <button class="btn primary" type="submit">ログイン</button>
       <div class="error" id="loginErr"></div>
-      <div class="note">※半角で入力してください。大文字・小文字は区別されます。<br>一度ログインすると、このパソコン（ブラウザ）ではログインした状態が続きます。</div>
+      <div class="note">※半角で入力してください。大文字・小文字は区別されます。<br>
+        「ログイン情報を保存する」にチェックを入れると、次回からIDとパスワードの入力は不要です（ログアウトするまで）。共用のパソコンでは、チェックを外してください（ブラウザを閉じるとログアウトします）。</div>
     </form>
   </div>
 
