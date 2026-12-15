@@ -433,7 +433,7 @@ function renderDay(items, fromH = 0, toH = 24, W = calcHourW()) {
   for (const it of items) {
     const list = state.reservations.filter((r) => r.itemId === it.id && r.date === state.date).sort((a, b) => a.start - b.start);
     const label = "";
-    html += `<tr><th class="item-head" style="width:${IW}px;min-width:${IW}px;max-width:${IW}px">${label}${esc(it.name)}</th><td class="lane-cell">`;
+    html += `<tr><th class="item-head" style="width:${IW}px;min-width:${IW}px;max-width:${IW}px">${label}${esc(it.name)}</th><td class="lane-cell" style="${laneBg}">`;
     html += `<div class="lane" data-item="${esc(it.id)}" style="width:${width}px;${laneBg}">${nowLine}`;
     for (const r of list) {
       const s = Math.min(Math.max(r.start, base), toH * 60);
