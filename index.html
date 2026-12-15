@@ -86,11 +86,10 @@
           <tr>
             <th>時刻<span class="req">必須</span></th>
             <td>
-              <input type="text" class="time" id="fStart" list="timeList" inputmode="numeric" maxlength="5"> 〜
-              <input type="text" class="time" id="fEnd" list="timeList" inputmode="numeric" maxlength="5">
-              <span>例：0900〜1330</span>
-              <span class="hint">※半角数字・24時間表記で直接入力もできます</span>
-              <datalist id="timeList"></datalist>
+              <span class="time-wrap"><input type="text" class="time" id="fStart" inputmode="numeric" maxlength="5" placeholder="09:00"></span> 〜
+              <span class="time-wrap"><input type="text" class="time" id="fEnd" inputmode="numeric" maxlength="5" placeholder="10:00"></span>
+              <span>例：09:00〜13:30</span>
+              <span class="hint">※半角数字・24時間表記</span>
             </td>
           </tr>
           <tr>

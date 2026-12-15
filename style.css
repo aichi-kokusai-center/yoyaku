@@ -83,6 +83,18 @@ button { cursor: pointer; }
 .side-cal { user-select: none; }
 .side-cal .cal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
 .side-cal table { border-collapse: collapse; width: 100%; }
+.side-cal .month-title {
+  border: 1px solid transparent; background: none; font-weight: bold; font-size: 14px;
+  padding: 3px 8px; border-radius: 4px; color: #3c2f66;
+}
+.side-cal .month-title:hover { background: #ece8f5; border-color: #b9aed6; }
+.side-cal .month-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 6px; }
+.side-cal .month-grid button {
+  padding: 12px 0; border: 1px solid #cfc4e2; background: #faf9fd; border-radius: 4px; font-size: 14px;
+}
+.side-cal .month-grid button:hover { background: #eee8f8; }
+.side-cal .month-grid button.sel { background: #5b4a8b; color: #fff; font-weight: bold; }
+.side-cal .month-grid button.today { outline: 2px solid #f0b400; outline-offset: -2px; }
 .side-cal th { font-size: 12px; font-weight: normal; background: #5b4a8b; color: #fff; padding: 2px 0; }
 .side-cal th.sun { background: #b5475a; color: #fff; }
 .side-cal th.sat { background: #3e6db5; color: #fff; }
@@ -173,6 +185,15 @@ button { cursor: pointer; }
   border: 1px solid #999; border-radius: 2px; padding: 4px 6px; background: #f3f0f8;
 }
 .form-table .time { width: 80px; }
+.time-wrap { position: relative; display: inline-block; }
+.time-pop {
+  position: absolute; left: 0; top: 100%; z-index: 20; width: 96px; max-height: 220px; overflow-y: auto;
+  background: #fff; border: 1px solid #8a80aa; border-radius: 3px; box-shadow: 0 4px 12px rgba(0,0,0,.25);
+}
+.time-pop .opt { padding: 3px 10px; cursor: pointer; font-size: 14px; }
+.time-pop .opt.hour { font-weight: bold; border-top: 1px solid #eee; }
+.time-pop .opt:hover { background: #eee8f8; }
+.time-pop .opt.cur { background: #5b4a8b; color: #fff; }
 .form-table .wide { width: 100%; max-width: 440px; }
 .form-table textarea { width: 100%; max-width: 440px; height: 80px; }
 .hint { color: #7b3fa0; font-size: 12px; }

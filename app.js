@@ -5,7 +5,7 @@ import {
   firebaseConfig, initializeApp, getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged,
   setPersistence, browserLocalPersistence, browserSessionPersistence,
   getFirestore, collection, doc, getDocs, onSnapshot, query, where, runTransaction, serverTimestamp,
-  esc, ymd, parseYmd, addDays, jpDate, shortDate, weekday, parseTime, hhmm, hm, idToEmail, errMsg,
+  esc, ymd, parseYmd, addDays, jpDate, shortDate, weekday, parseTime, hm, pad2, idToEmail, errMsg,
   normalizeSettings, textColorFor, ADMIN_ID, ID_DOMAIN, TYPE_LABEL,
 } from "./common.js";
 
@@ -27,6 +27,7 @@ const state = {
   unsubs: [],
   unsubRes: null,
   sideMonth: null,     // 左のカレンダーに表示している月
+  sidePicker: 0,       // 月を選ぶ画面を出しているときの年（0＝出していない）
   needScroll: true,    // 日表示で、最初の時間帯までスクロールするか
   printing: false,
 };
@@ -87,7 +88,6 @@ function startListeners() {
       state.settings = normalizeSettings(snap.exists() ? snap.data() : null);
       $("title").textContent = state.settings.title;
       document.title = state.settings.title;
-      fillTimeList();
       render();
     }, showLoadError),
     onSnapshot(collection(db, "items"), (snap) => {
@@ -164,6 +164,7 @@ function move(dir) {
 }
 function changed() {
   state.sideMonth = null; // 左のカレンダーを選んだ日の月に合わせる
+  state.sidePicker = 0;
   subscribeReservations();
   render();
 }
@@ -252,9 +253,25 @@ function renderSideCal() {
   const start = addDays(first, -first.getDay());
   const today = ymd(new Date());
   const shown = new Set(viewRange().days);
+  if (state.sidePicker) {
+    // 年・月をまとめて選ぶ画面
+    const y = state.sidePicker;
+    const cur = parseYmd(state.date);
+    let p = `<div class="cal-head">
+      <button type="button" class="btn small" data-year="-1" title="前の年">◀</button>
+      <b>${y}年</b>
+      <button type="button" class="btn small" data-year="1" title="次の年">▶</button></div><div class="month-grid">`;
+    for (let i = 0; i < 12; i++) {
+      const cls = [y === cur.getFullYear() && i === cur.getMonth() ? "sel" : "",
+        y === new Date().getFullYear() && i === new Date().getMonth() ? "today" : ""].join(" ");
+      p += `<button type="button" class="${cls}" data-month="${i}">${i + 1}月</button>`;
+    }
+    $("sideCal").innerHTML = p + `</div><div class="note" style="text-align:center">月を選んでください</div>`;
+    return;
+  }
   let h = `<div class="cal-head">
       <button type="button" class="btn small" data-side="-1" title="前の月">◀</button>
-      <b>${m.getFullYear()}年${m.getMonth() + 1}月</b>
+      <button type="button" class="month-title" data-picker="1" title="押すと月を選べます">${m.getFullYear()}年${m.getMonth() + 1}月 ▾</button>
       <button type="button" class="btn small" data-side="1" title="次の月">▶</button></div>
     <table><tr>` + ["日", "月", "火", "水", "木", "金", "土"].map((w, i) => `<th class="${i === 0 ? "sun" : i === 6 ? "sat" : ""}">${w}</th>`).join("") + `</tr>`;
   for (let i = 0; i < 42; i++) {
@@ -273,6 +290,15 @@ function renderSideCal() {
   $("sideCal").innerHTML = h;
 }
 $("sideCal").addEventListener("click", (e) => {
+  const t = e.target.closest("button");
+  if (t?.dataset.picker) { state.sidePicker = state.sideMonth.getFullYear(); renderSideCal(); return; }
+  if (t?.dataset.year) { state.sidePicker += Number(t.dataset.year); renderSideCal(); return; }
+  if (t?.dataset.month) {
+    state.sideMonth = new Date(state.sidePicker, Number(t.dataset.month), 1);
+    state.sidePicker = 0;
+    renderSideCal();
+    return;
+  }
   const nav = e.target.closest("[data-side]");
   if (nav) {
     state.sideMonth = new Date(state.sideMonth.getFullYear(), state.sideMonth.getMonth() + Number(nav.dataset.side), 1);
@@ -476,14 +502,99 @@ $("chartWrap").addEventListener("pointercancel", (e) => finishLaneDrag(e, true))
 // ---------------------------------------------------------------
 const form = { mode: "new", edit: null, dates: new Set(), itemIds: new Set(), org: "", color: "", calMonth: null, groupOthers: [] };
 
-function fillTimeList() {
-  const { startHour, endHour } = state.settings;
+// --- 時刻の入力（「09:30」の形。1分単位で入力でき、10分刻みの候補も出す） ---
+const tm = (min) => `${pad2(Math.floor(min / 60))}:${pad2(min % 60)}`; // 570 → "09:30"
+const timePop = { input: null, el: null, idx: -1, arrowed: false };
+
+function openTimePop(input) {
+  closeTimePop();
+  const el = document.createElement("div");
+  el.className = "time-pop";
   let h = "";
-  // よく使う時間帯を先に、それ以外をあとに並べる
-  const all = [...Array(49)].map((_, i) => i * 30);
-  const main = all.filter((m) => m >= startHour * 60 && m <= endHour * 60);
-  for (const m of [...main, ...all.filter((m) => !main.includes(m))]) h += `<option value="${hhmm(m)}">`;
-  $("timeList").innerHTML = h;
+  for (let m = 0; m <= 24 * 60; m += 10) h += `<div class="opt${m % 60 === 0 ? " hour" : ""}" data-min="${m}">${tm(m)}</div>`;
+  el.innerHTML = h;
+  input.parentElement.appendChild(el);
+  timePop.input = input;
+  timePop.el = el;
+  timePop.arrowed = false;
+  el.addEventListener("mousedown", (e) => e.preventDefault()); // 入力欄からフォーカスを外さない
+  el.addEventListener("click", (e) => {
+    const opt = e.target.closest(".opt");
+    if (!opt) return;
+    pickTime(Number(opt.dataset.min));
+  });
+  syncTimePop(true);
+}
+function closeTimePop() {
+  timePop.el?.remove();
+  timePop.el = null;
+  timePop.input = null;
+  timePop.idx = -1;
+}
+// 入力中の値に近い候補を目立たせ、そこまでスクロール
+function syncTimePop(scroll) {
+  if (!timePop.el) return;
+  const input = timePop.input;
+  let m = parseTime(input.value);
+  const v = input.value.trim().replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+  if (m == null && /^\d{1,2}:?$/.test(v) && Number(v.replace(":", "")) <= 24) m = Number(v.replace(":", "")) * 60; // 「9」→ 9:00 付近
+  if (m == null) {
+    // 未入力のとき：終了時刻は開始の1時間後、開始時刻はよく使う時間帯の始まり
+    const s = parseTime($("fStart").value);
+    m = input.id === "fEnd" && s != null ? Math.min(s + 60, 1440) : state.settings.startHour * 60;
+  }
+  setTimeIdx(Math.round(m / 10), scroll);
+}
+function setTimeIdx(i, scroll = true) {
+  const opts = timePop.el.children;
+  i = Math.max(0, Math.min(opts.length - 1, i));
+  opts[timePop.idx]?.classList.remove("cur");
+  opts[i].classList.add("cur");
+  timePop.idx = i;
+  if (scroll) timePop.el.scrollTop = opts[i].offsetTop - timePop.el.clientHeight / 2 + opts[i].offsetHeight / 2;
+}
+function pickTime(min) {
+  const input = timePop.input;
+  input.value = tm(min);
+  closeTimePop();
+  // 開始を選んだら、終了が未入力・開始より前のときは1時間後を入れる
+  if (input.id === "fStart") {
+    const e = parseTime($("fEnd").value);
+    if (e == null || e <= min) $("fEnd").value = tm(Math.min(min + 60, 1440));
+  }
+}
+for (const id of ["fStart", "fEnd"]) {
+  const input = $(id);
+  input.addEventListener("focus", () => openTimePop(input));
+  input.addEventListener("click", () => { if (timePop.input !== input) openTimePop(input); });
+  input.addEventListener("input", () => { timePop.arrowed = false; syncTimePop(true); });
+  input.addEventListener("blur", () => {
+    closeTimePop();
+    const m = parseTime(input.value);
+    if (m != null) input.value = tm(m); // 「930」「0930」→「09:30」
+  });
+  input.addEventListener("keydown", (e) => {
+    if (!timePop.el) {
+      if (e.key === "ArrowDown") { openTimePop(input); e.preventDefault(); }
+      return;
+    }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      timePop.arrowed = true;
+      setTimeIdx(timePop.idx + (e.key === "ArrowDown" ? 1 : -1));
+    } else if (e.key === "Enter") {
+      // 入力した値がそのまま使えるときは、その値を優先
+      e.preventDefault();
+      const typed = parseTime(input.value);
+      const cand = Number(timePop.el.children[timePop.idx].dataset.min);
+      pickTime(typed != null && !timePop.arrowed ? typed : cand);
+    } else if (e.key === "Escape") {
+      e.stopPropagation();
+      closeTimePop();
+    } else if (e.key === "Tab") {
+      closeTimePop();
+    }
+  });
 }
 
 function fillSelect(sel, list, value) {
@@ -516,8 +627,8 @@ async function openForm({ edit = null, dates = [], itemIds = [], start = null, e
     : "";
   $("datePickBtn").textContent = edit ? "日付を変更" : "日付指定（複数可）";
   $("itemPickBtn").textContent = edit ? "アイテムを変更" : "アイテム指定（複数可）";
-  $("fStart").value = edit ? hhmm(edit.start) : start != null ? hhmm(start) : "";
-  $("fEnd").value = edit ? hhmm(edit.end) : end != null ? hhmm(end) : "";
+  $("fStart").value = edit ? tm(edit.start) : start != null ? tm(start) : "";
+  $("fEnd").value = edit ? tm(edit.end) : end != null ? tm(end) : "";
   $("fText").value = edit ? edit.text || "" : "";
   $("fName").value = edit ? edit.name || "" : localStorage.getItem("yoyaku.name") || "";
   $("fNote").value = edit ? edit.note || "" : "";
@@ -534,7 +645,7 @@ async function openForm({ edit = null, dates = [], itemIds = [], start = null, e
   renderItemPanel();
   renderColorList();
   $("formModal").classList.remove("hidden");
-  (form.itemIds.size ? $("fStart") : $("itemPanel")).focus?.();
+  if (form.itemIds.size && !matchMedia("(pointer: coarse)").matches) $("fText").focus();
 
   // 同時に登録した予約（複数日・複数アイテム）があるか調べる
   if (edit?.groupId) {
@@ -669,7 +780,7 @@ $("resForm").addEventListener("submit", async (e) => {
   const end = parseTime($("fEnd").value);
   const name = $("fName").value.trim();
   if (!dates.length) return err("日付を選んでください。");
-  if (start == null || end == null) return err("時刻は「0900」のように、半角数字4桁で入力してください。");
+  if (start == null || end == null) return err("時刻は「09:00」のように、半角数字・24時間表記で入力してください。");
   if (start >= end) return err("終了時刻は、開始時刻より後にしてください。");
   if (!itemIds.length) return err("対象アイテムを選んでください。");
   if (!name) return err("予約者（登録者）の氏名を入力してください。");
