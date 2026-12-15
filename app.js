@@ -339,6 +339,39 @@ $("sizeReset").addEventListener("click", () => {
   render();
 });
 
+// --- カレンダーと予約表の境目：ドラッグで幅を変える（このパソコンに保存） ---
+const SIDE_W_DEFAULT = 240;
+function applySideW(w) {
+  document.querySelector(".side").style.width = Math.max(170, Math.min(520, w)) + "px";
+}
+applySideW(Number(localStorage.getItem("yoyaku.sideW")) || SIDE_W_DEFAULT);
+$("splitter").addEventListener("pointerdown", (e) => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  const sp = $("splitter");
+  sp.setPointerCapture(e.pointerId);
+  sp.classList.add("active");
+  const side = document.querySelector(".side");
+  const startX = e.clientX, startW = side.getBoundingClientRect().width;
+  const move = (ev) => applySideW(startW + ev.clientX - startX);
+  const up = () => {
+    sp.classList.remove("active");
+    sp.removeEventListener("pointermove", move);
+    sp.removeEventListener("pointerup", up);
+    sp.removeEventListener("pointercancel", up);
+    localStorage.setItem("yoyaku.sideW", Math.round(side.getBoundingClientRect().width));
+    render();
+  };
+  sp.addEventListener("pointermove", move);
+  sp.addEventListener("pointerup", up);
+  sp.addEventListener("pointercancel", up);
+});
+$("splitter").addEventListener("dblclick", () => {
+  localStorage.removeItem("yoyaku.sideW");
+  applySideW(SIDE_W_DEFAULT);
+  render();
+});
+
 // 画面の大きさが変わったら描き直す
 let resizeTimer = 0;
 window.addEventListener("resize", () => {

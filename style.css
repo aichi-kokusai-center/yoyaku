@@ -74,12 +74,21 @@ button { cursor: pointer; }
 .swatch.none { background: repeating-linear-gradient(45deg, #fff 0 3px, #ccc 3px 4px); }
 
 /* ===== 予約表の配置（左にカレンダー、右に表） ===== */
-.main-layout { display: flex; align-items: flex-start; }
+.main-layout { display: flex; align-items: flex-start; min-height: calc(100vh - 48px); }
 .side {
   flex: 0 0 auto; width: 240px; padding: 10px 10px 20px; background: #fff;
-  border-right: 1px solid #ddd; align-self: stretch;
+  align-self: stretch;
 }
 .main-col { flex: 1; min-width: 0; }
+.splitter {
+  flex: 0 0 8px; align-self: stretch; cursor: col-resize; touch-action: none; position: relative;
+  background: #f0edf7; border-right: 1px solid #ddd;
+}
+.splitter::after {
+  content: ""; position: absolute; top: 50%; left: 2px; width: 3px; height: 40px; margin-top: -20px;
+  border-left: 1px solid #a99fc8; border-right: 1px solid #a99fc8;
+}
+.splitter:hover, .splitter.active { background: #d7e5fa; }
 .side-cal { user-select: none; }
 .side-cal .cal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
 .side-cal table { border-collapse: collapse; width: 100%; }
@@ -281,7 +290,8 @@ body:has(.drag-ghost), body:has(.drag-ghost) * { cursor: grabbing !important; }
 /* ===== スマホ・小さい画面 ===== */
 @media (max-width: 900px) {
   .main-layout { flex-direction: column; align-items: stretch; }
-  .side { width: 100%; border-right: none; border-bottom: 1px solid #ddd; padding: 8px; }
+  .splitter { display: none; }
+  .side { width: 100% !important; border-right: none; border-bottom: 1px solid #ddd; padding: 8px; }
   .side-cal { max-width: 340px; margin: 0 auto; }
   .side-cal td { padding: 6px 0; }
 }
@@ -321,7 +331,7 @@ body:has(.drag-ghost), body:has(.drag-ghost) * { cursor: grabbing !important; }
 @media print {
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body { background: #fff; font-size: 11px; }
-  .header, .toolbar, .side, .modal-bg, .size-ctl { display: none !important; }
+  .header, .toolbar, .side, .splitter, .modal-bg, .size-ctl { display: none !important; }
   .main-layout { display: block; }
   .legend { padding: 0 0 4px; }
   .legend span[style] { display: none; }
