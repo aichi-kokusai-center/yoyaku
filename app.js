@@ -5,7 +5,7 @@ import {
   firebaseConfig, initializeApp, getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged,
   setPersistence, browserLocalPersistence, browserSessionPersistence,
   getFirestore, collection, doc, getDocs, onSnapshot, query, where, runTransaction, serverTimestamp,
-  esc, ymd, parseYmd, addDays, jpDate, shortDate, weekday, parseTime, hm, pad2, idToEmail, errMsg,
+  esc, ymd, parseYmd, addDays, jpDate, shortDate, weekday, holidayName, parseTime, hm, pad2, idToEmail, errMsg,
   normalizeSettings, textColorFor, ADMIN_ID, ID_DOMAIN, TYPE_LABEL,
 } from "./common.js";
 
@@ -288,8 +288,9 @@ function renderSideCal() {
     }
     const s = ymd(d);
     const cls = ["day", d.getMonth() !== m.getMonth() ? "other" : "", shown.has(s) ? "sel" : "", s === today ? "today" : "",
-      d.getDay() === 0 ? "sun" : d.getDay() === 6 ? "sat" : ""].join(" ");
-    h += `<td class="${cls}" data-date="${s}">${d.getDate()}</td>`;
+      d.getDay() === 0 || holidayName(d) ? "sun" : d.getDay() === 6 ? "sat" : ""].join(" ");
+    const hol = holidayName(d);
+    h += `<td class="${cls}" data-date="${s}"${hol ? ` title="${hol}"` : ""}>${d.getDate()}</td>`;
     if (i % 7 === 6) h += "</tr>";
   }
   h += `</table>`;
@@ -455,8 +456,9 @@ function renderWeek(items, days) {
   let html = `<table class="chart"><thead><tr><th class="item-head">アイテム</th>`;
   for (const d of days) {
     const wd = weekday(d);
-    const cls = [wd === 6 ? "sat" : "", wd === 0 ? "sun" : "", d === today ? "today-col" : ""].join(" ");
-    html += `<th class="${cls}"><span class="day-link" data-day="${d}" title="この日の詳しい表示へ">${shortDate(d)}</span></th>`;
+    const hol = holidayName(d);
+    const cls = [wd === 6 && !hol ? "sat" : "", wd === 0 || hol ? "sun" : "", d === today ? "today-col" : ""].join(" ");
+    html += `<th class="${cls}"><span class="day-link" data-day="${d}" title="${hol ? hol + "　" : ""}この日の詳しい表示へ">${shortDate(d)}</span></th>`;
   }
   html += `</tr></thead><tbody>`;
   for (const it of items) {
@@ -830,8 +832,9 @@ function renderCalendar() {
     if (d.getMonth() !== m.getMonth()) h += "<td></td>";
     else {
       const s = ymd(d);
-      const cls = ["day", form.dates.has(s) ? "sel" : "", s === today ? "today" : "", d.getDay() === 0 ? "sun" : d.getDay() === 6 ? "sat" : ""].join(" ");
-      h += `<td class="${cls}" data-date="${s}">${d.getDate()}</td>`;
+      const hol = holidayName(d);
+      const cls = ["day", form.dates.has(s) ? "sel" : "", s === today ? "today" : "", d.getDay() === 0 || hol ? "sun" : d.getDay() === 6 ? "sat" : ""].join(" ");
+      h += `<td class="${cls}" data-date="${s}"${hol ? ` title="${hol}"` : ""}>${d.getDate()}</td>`;
     }
     if (i % 7 === 6) h += "</tr>";
   }

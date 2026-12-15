@@ -110,6 +110,70 @@ export function weekday(s) {
   return (typeof s === "string" ? parseYmd(s) : s).getDay();
 }
 
+// ---------- 日本の祝日 ----------
+// 祝日法にもとづいて計算で出します（毎年の手入力は不要）。
+// 振替休日・国民の休日・春分の日・秋分の日も含みます。
+// ※ 法律が変わったとき（新しい祝日・特別な移動）は、ここを直してください。
+const holidayCache = {};
+function nthMonday(y, m, n) { // m は 1〜12
+  const first = new Date(y, m - 1, 1).getDay();
+  return 1 + ((8 - first) % 7) + (n - 1) * 7;
+}
+function holidaysOfYear(y) {
+  if (holidayCache[y]) return holidayCache[y];
+  const h = {};
+  const add = (m, d, name) => { h[`${y}-${pad2(m)}-${pad2(d)}`] = name; };
+  const base = y - 1980;
+  const spring = Math.floor(20.8431 + 0.242194 * base - Math.floor(base / 4));
+  const autumn = Math.floor(23.2488 + 0.242194 * base - Math.floor(base / 4));
+  add(1, 1, "元日");
+  add(1, nthMonday(y, 1, 2), "成人の日");
+  add(2, 11, "建国記念の日");
+  if (y >= 2020) add(2, 23, "天皇誕生日");
+  add(3, spring, "春分の日");
+  add(4, 29, y >= 2007 ? "昭和の日" : "みどりの日");
+  if (y >= 2007) add(5, 4, "みどりの日");
+  add(5, 3, "憲法記念日");
+  add(5, 5, "こどもの日");
+  if (y === 2020) add(7, 23, "海の日");
+  else if (y === 2021) add(7, 22, "海の日");
+  else add(7, nthMonday(y, 7, 3), "海の日");
+  if (y === 2020) add(8, 10, "山の日");
+  else if (y === 2021) add(8, 8, "山の日");
+  else if (y >= 2016) add(8, 11, "山の日");
+  add(9, nthMonday(y, 9, 3), "敬老の日");
+  add(9, autumn, "秋分の日");
+  const sports = y >= 2020 ? "スポーツの日" : "体育の日";
+  if (y === 2020) add(7, 24, sports);
+  else if (y === 2021) add(7, 23, sports);
+  else add(10, nthMonday(y, 10, 2), sports);
+  add(11, 3, "文化の日");
+  add(11, 23, "勤労感謝の日");
+  if (y <= 2018) add(12, 23, "天皇誕生日");
+  if (y === 2019) { add(5, 1, "天皇の即位の日"); add(10, 22, "即位礼正殿の儀"); }
+
+  // 国民の休日（祝日にはさまれた平日）
+  const keys = Object.keys(h).sort();
+  for (const k of keys) {
+    const next2 = ymd(addDays(parseYmd(k), 2));
+    const mid = ymd(addDays(parseYmd(k), 1));
+    if (h[next2] && !h[mid] && parseYmd(mid).getDay() !== 0) h[mid] = "国民の休日";
+  }
+  // 振替休日（祝日が日曜なら、その後の最初の祝日でない日）
+  for (const k of Object.keys(h).sort()) {
+    if (parseYmd(k).getDay() !== 0) continue;
+    let d = addDays(parseYmd(k), 1);
+    while (h[ymd(d)]) d = addDays(d, 1);
+    h[ymd(d)] = "振替休日";
+  }
+  return (holidayCache[y] = h);
+}
+// "2026-01-01" または Date → "元日"。祝日でなければ ""
+export function holidayName(s) {
+  const d = typeof s === "string" ? parseYmd(s) : s;
+  return holidaysOfYear(d.getFullYear())[ymd(d)] || "";
+}
+
 // "0930" / "9:30" / "930" / "９３０" → 570（分）。だめなら null
 export function parseTime(str) {
   let s = String(str || "").trim().replace(/[０-９：]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
