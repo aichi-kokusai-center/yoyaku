@@ -29,7 +29,7 @@ export const ADMIN_ID = "admin";
 
 // 設定がまだ無いときに使う初期値
 export const DEFAULT_SETTINGS = {
-  title: "あいち国際ビジネス支援センター相談室・設備予約表",
+  title: "あいち国際ビジネス支援センター 相談室・設備予約表",
   startHour: 8,
   endHour: 20,
   orgs: [
@@ -173,6 +173,7 @@ export function textColorFor(hex) {
 // onDrop には、並べ替えたあとの <tr> の配列が渡されます。
 export function makeSortable(tbody, onDrop) {
   let drag = null;
+  const clearMarks = () => tbody.querySelectorAll(".drop-before, .drop-after").forEach((r) => r.classList.remove("drop-before", "drop-after"));
   tbody.addEventListener("pointerdown", (e) => {
     const handle = e.target.closest(".drag-handle");
     if (!handle || e.button !== 0) return;
@@ -180,28 +181,36 @@ export function makeSortable(tbody, onDrop) {
     e.preventDefault();
     handle.setPointerCapture(e.pointerId);
     row.classList.add("dragging");
-    drag = { row, startIndex: [...tbody.children].indexOf(row) };
+    drag = { row, target: undefined };
   });
+  // 動かしている間は、入る場所に太線を出すだけ（離したときに並べ替える）
   tbody.addEventListener("pointermove", (e) => {
     if (!drag || !drag.row.isConnected) return;
-    const others = [...tbody.children].filter((r) => r !== drag.row);
-    const target = others.find((r) => {
+    const rows = [...tbody.children];
+    const before = rows.find((r) => {
       const b = r.getBoundingClientRect();
       return e.clientY < b.top + b.height / 2;
-    });
-    if (target) { if (target !== drag.row.nextElementSibling) tbody.insertBefore(drag.row, target); }
-    else if (tbody.lastElementChild !== drag.row) tbody.appendChild(drag.row);
+    }) || null; // null＝いちばん下
+    drag.target = before;
+    clearMarks();
+    // 今の位置と同じ所なら線は出さない
+    if (before === drag.row || before === drag.row.nextElementSibling) return;
+    if (before) before.classList.add("drop-before");
+    else rows[rows.length - 1].classList.add("drop-after");
   });
-  const end = () => {
+  const end = (cancel) => {
     if (!drag) return;
-    const { row, startIndex } = drag;
+    const { row, target } = drag;
     drag = null;
     row.classList.remove("dragging");
-    if (!row.isConnected) return;
-    const rows = [...tbody.children];
-    if (rows.indexOf(row) !== startIndex) onDrop(rows);
+    clearMarks();
+    if (cancel || !row.isConnected) return;
+    if (target === row || target === row.nextElementSibling) return;
+    if (target === undefined) return;
+    tbody.insertBefore(row, target);
+    onDrop([...tbody.children]);
   };
-  tbody.addEventListener("pointerup", end);
-  tbody.addEventListener("pointercancel", end);
+  tbody.addEventListener("pointerup", () => end(false));
+  tbody.addEventListener("pointercancel", () => end(true));
   tbody.isDragging = () => !!drag;
 }

@@ -63,7 +63,7 @@ async function start() {
   // 以前の初期タイトルのままなら、新しい名前に変える
   try {
     const t = (await getDoc(sref)).data()?.title;
-    if (!t || t === "あいち国際ビジネス支援センター 予約表") await setDoc(sref, { title: DEFAULT_SETTINGS.title }, { merge: true });
+    if (!t || t === "あいち国際ビジネス支援センター 予約表" || t === "あいち国際ビジネス支援センター相談室・設備予約表") await setDoc(sref, { title: DEFAULT_SETTINGS.title }, { merge: true });
   } catch (err) { console.warn(err); }
 
   unsubs.push(
@@ -217,8 +217,8 @@ async function seedItemsOnce() {
 function showSettings() {
   orgsDraft = settings.orgs.map((o) => ({ ...o }));
   renderOrgs();
-  $("industries").value = settings.industries.join("\n");
-  $("topics").value = settings.topics.join("\n");
+  choiceDraft = { industries: [...settings.industries], topics: [...settings.topics] };
+  renderChoices();
   $("sTitle").value = settings.title;
   $("reqBoxes").innerHTML = ALWAYS_REQUIRED.map(([, label]) =>
     `<label style="min-width:0;margin-right:14px;color:#777" title="予約に欠かせないため、外せません"><input type="checkbox" checked disabled> ${label}</label>`).join("")
@@ -277,8 +277,43 @@ function saveOrgs(okText) {
 }
 $("saveOrgBtn").addEventListener("click", () => saveOrgs());
 
-const lines = (id) => [...new Set($(id).value.split("\n").map((s) => s.trim()).filter(Boolean))];
-$("saveChoicesBtn").addEventListener("click", () => saveSettings({ industries: lines("industries"), topics: lines("topics") }, "choicesMsg"));
+// 業種・相談事項（並べ替えはドラッグ＆ドロップ）
+let choiceDraft = { industries: [], topics: [] };
+const CHOICE_BODY = { industries: "industryRows", topics: "topicRows" };
+function renderChoices() {
+  for (const [key, id] of Object.entries(CHOICE_BODY)) {
+    if ($(id).isDragging?.()) continue;
+    $(id).innerHTML = choiceDraft[key].map((v, i) => `
+      <tr data-i="${i}">
+        <td class="drag-cell" style="width:44px"><span class="drag-handle" title="つかんで上下にドラッグすると、順番を変更できます">☰</span></td>
+        <td><input type="text" value="${esc(v)}"></td>
+        <td style="width:60px"><button class="btn small danger" type="button" data-del="1">削除</button></td>
+      </tr>`).join("");
+  }
+}
+function saveChoices(okText) {
+  const clean = (a) => [...new Set(a.map((s) => s.trim()).filter(Boolean))];
+  saveSettings({ industries: clean(choiceDraft.industries), topics: clean(choiceDraft.topics) }, "choicesMsg", okText);
+}
+for (const [key, id] of Object.entries(CHOICE_BODY)) {
+  $(id).addEventListener("input", (e) => { choiceDraft[key][Number(e.target.closest("tr").dataset.i)] = e.target.value; });
+  $(id).addEventListener("click", (e) => {
+    if (!e.target.closest("[data-del]")) return;
+    choiceDraft[key].splice(Number(e.target.closest("tr").dataset.i), 1);
+    renderChoices();
+  });
+  makeSortable($(id), (rows) => {
+    choiceDraft[key] = rows.map((r) => choiceDraft[key][Number(r.dataset.i)]);
+    renderChoices();
+    saveChoices("順番を保存しました。");
+  });
+}
+document.querySelectorAll("[data-add]").forEach((b) => b.addEventListener("click", () => {
+  choiceDraft[b.dataset.add].push("");
+  renderChoices();
+  $(CHOICE_BODY[b.dataset.add]).querySelector("tr:last-child input")?.focus();
+}));
+$("saveChoicesBtn").addEventListener("click", () => saveChoices());
 
 $("saveViewBtn").addEventListener("click", () => {
   const startHour = Number($("sStart").value), endHour = Number($("sEnd").value);
