@@ -8,7 +8,7 @@ import {
   signInWithEmailAndPassword, signOut, updatePassword, reauthenticateWithCredential, EmailAuthProvider,
   getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
   onSnapshot, query, where, writeBatch,
-  esc, errMsg, normalizeSettings, DEFAULT_SETTINGS, DEFAULT_ITEMS, ADMIN_ID, USER_ID, ID_DOMAIN, makeSortable,
+  esc, errMsg, normalizeSettings, DEFAULT_SETTINGS, DEFAULT_ITEMS, OPTIONAL_FIELDS, ADMIN_ID, USER_ID, ID_DOMAIN, makeSortable,
 } from "./common.js";
 
 const adminApp = initializeApp(firebaseConfig, "admin");
@@ -56,8 +56,10 @@ async function start() {
   const snap = await getDoc(sref);
   if (!snap.exists()) {
     await setDoc(sref, DEFAULT_SETTINGS);
-    $("initMsg").textContent = "初期設定（団体の色・業種・相談事項）を登録しました。続いて、アイテムを追加してください（下の「初期アイテムを登録」ボタンで、りざぶ郎と同じ一覧を登録できます）。";
+    $("initMsg").textContent = "初期設定（団体の色・業種・相談事項）を登録しました。続いて、アイテムを確認してください。";
   }
+
+  try { await seedItemsOnce(); } catch (err) { console.warn(err); }
 
   unsubs.push(
     onSnapshot(sref, (s) => {
@@ -167,28 +169,27 @@ $("addItemForm").addEventListener("submit", async (e) => {
   } catch (err) { $("itemErr").textContent = errMsg(err); }
 });
 
-// 初期アイテムを登録（同じ名前のものは使い回し、一覧にないものは削除）
-$("seedBtn").addEventListener("click", async () => {
-  const byName = new Map(items.map((it) => [it.name, it]));
-  const extra = items.filter((it) => !DEFAULT_ITEMS.some((d) => d.name === it.name));
-  let msg = `アイテムを、りざぶ郎と同じ一覧（${DEFAULT_ITEMS.length}件）にします。よろしいですか？`;
-  if (extra.length) msg += `\n\n次のアイテムは一覧にないため、削除されます：\n` + extra.map((it) => "・" + it.name).join("\n");
-  if (!confirm(msg)) return;
-  $("seedBtn").disabled = true;
-  try {
-    const batch = writeBatch(db);
-    DEFAULT_ITEMS.forEach((d, i) => {
-      const order = (i + 1) * 10;
-      const cur = byName.get(d.name);
-      if (cur) batch.update(doc(db, "items", cur.id), { type: d.type, order });
-      else batch.set(doc(collection(db, "items")), { name: d.name, type: d.type, order });
-    });
-    extra.forEach((it) => batch.delete(doc(db, "items", it.id)));
-    await batch.commit();
-    flash("seedMsg", "登録しました。");
-  } catch (err) { flash("seedMsg", "登録できませんでした：" + errMsg(err)); }
-  finally { $("seedBtn").disabled = false; }
-});
+// 初期アイテム（りざぶ郎と同じ一覧）を一度だけ追加する。
+// すでに同じ名前のアイテムがあれば追加しない。追加済みかは settings.itemsSeeded で判断。
+async function seedItemsOnce() {
+  const sref = doc(db, "settings", "main");
+  const snap = await getDoc(sref);
+  if (snap.exists() && snap.data().itemsSeeded) return;
+  const cur = await getDocs(collection(db, "items"));
+  const names = new Set(cur.docs.map((d) => d.data().name));
+  let order = Math.max(0, ...cur.docs.map((d) => d.data().order ?? 0));
+  const batch = writeBatch(db);
+  let added = 0;
+  for (const d of DEFAULT_ITEMS) {
+    if (names.has(d.name)) continue;
+    order += 10;
+    batch.set(doc(collection(db, "items")), { name: d.name, type: d.type, order });
+    added++;
+  }
+  batch.set(sref, { itemsSeeded: true }, { merge: true });
+  await batch.commit();
+  if (added) $("initMsg").textContent = `りざぶ郎と同じアイテムを ${added} 件登録しました。`;
+}
 
 // ---------------- 設定の表示 ----------------
 function showSettings() {
@@ -197,6 +198,8 @@ function showSettings() {
   $("industries").value = settings.industries.join("\n");
   $("topics").value = settings.topics.join("\n");
   $("sTitle").value = settings.title;
+  $("reqBoxes").innerHTML = OPTIONAL_FIELDS.map(([k, label]) =>
+    `<label style="min-width:0;margin-right:14px"><input type="checkbox" data-k="${k}"${settings.required[k] ? " checked" : ""}> ${label}</label>`).join("");
   const opts = (sel) => [...Array(25)].map((_, h) => `<option value="${h}"${h === sel ? " selected" : ""}>${h}</option>`).join("");
   $("sStart").innerHTML = opts(settings.startHour);
   $("sEnd").innerHTML = opts(settings.endHour);
@@ -257,6 +260,12 @@ $("saveViewBtn").addEventListener("click", () => {
   const startHour = Number($("sStart").value), endHour = Number($("sEnd").value);
   if (startHour >= endHour) { flash("viewMsg", "終了時刻は、開始時刻より後にしてください。"); return; }
   saveSettings({ title: $("sTitle").value.trim() || DEFAULT_SETTINGS.title, startHour, endHour }, "viewMsg");
+});
+
+$("saveReqBtn").addEventListener("click", () => {
+  const required = {};
+  $("reqBoxes").querySelectorAll("input[data-k]").forEach((c) => { required[c.dataset.k] = c.checked; });
+  saveSettings({ required }, "reqMsg");
 });
 
 // ---------------- パスワード変更 ----------------

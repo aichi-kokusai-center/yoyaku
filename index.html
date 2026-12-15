@@ -101,11 +101,11 @@
             </td>
           </tr>
           <tr>
-            <th>テキスト</th>
+            <th>テキスト<span class="req hidden" data-req="text">必須</span></th>
             <td><input type="text" class="wide" id="fText" maxlength="100"></td>
           </tr>
           <tr>
-            <th>予約者（登録者）<span class="req">必須</span></th>
+            <th>予約者（登録者）<span class="req hidden" data-req="name">必須</span></th>
             <td>
               <input type="text" id="fName" maxlength="30" style="width:200px">
               <span class="hint">予約する方の氏名を入力してください。</span>
@@ -120,15 +120,15 @@
             </td>
           </tr>
           <tr>
-            <th class="custom">業種（大分類）</th>
+            <th class="custom">業種（大分類）<span class="req hidden" data-req="industry">必須</span></th>
             <td><select id="fIndustry"></select></td>
           </tr>
           <tr>
-            <th class="custom">相談事項</th>
+            <th class="custom">相談事項<span class="req hidden" data-req="topic">必須</span></th>
             <td><select id="fTopic"></select></td>
           </tr>
           <tr>
-            <th>備考</th>
+            <th>備考<span class="req hidden" data-req="note">必須</span></th>
             <td><textarea id="fNote" maxlength="1000"></textarea></td>
           </tr>
         </table>

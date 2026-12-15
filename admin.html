@@ -50,11 +50,6 @@
       </form>
       <div class="note">名前・種別は、変更すると自動で保存されます。<br>表示の順番は、左端の「☰」をつかんで上下にドラッグすると変更できます（自動で保存されます）。</div>
       <div class="error" id="itemErr"></div>
-      <div class="form-line" style="margin-top:12px;border-top:1px dashed #ccc;padding-top:10px">
-        <button class="btn" id="seedBtn" type="button">初期アイテムを登録（りざぶ郎と同じ一覧にする）</button>
-        <span class="ok-msg" id="seedMsg"></span>
-      </div>
-      <div class="note">相談室5件・ジェトロ22件を、りざぶ郎と同じ名前・順番で登録します。同じ名前のアイテムはそのまま使い（予約も残ります）、一覧にないアイテムは削除します。</div>
     </div>
 
     <!-- 色（団体） -->
@@ -81,6 +76,14 @@
       </div>
       <div class="note">1行に1つずつ入力してください。上から順に表示されます。</div>
       <div class="form-line"><button class="btn primary" id="saveChoicesBtn" type="button">選択肢を保存</button><span class="ok-msg" id="choicesMsg"></span></div>
+    </div>
+
+    <!-- 必須項目 -->
+    <div class="card">
+      <h3>予約フォームの必須項目</h3>
+      <div class="form-line" id="reqBoxes"></div>
+      <div class="note">チェックを入れた項目は、入力しないと予約を登録できません。日付・時刻・対象アイテム・色（団体）は常に必須です。</div>
+      <div class="form-line"><button class="btn primary" id="saveReqBtn" type="button">必須項目を保存</button><span class="ok-msg" id="reqMsg"></span></div>
     </div>
 
     <!-- 表示設定 -->

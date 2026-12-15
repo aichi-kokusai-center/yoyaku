@@ -39,7 +39,13 @@ export const DEFAULT_SETTINGS = {
   ],
   industries: ["製造業", "卸売業", "小売業", "サービス業", "建設業"],
   topics: ["貿易関連", "海外進出・投資関連", "企業紹介・情報提供他"],
+  // 必須にするかどうか（日付・時刻・対象アイテム・色は常に必須）
+  required: { text: false, name: false, industry: false, topic: false, note: false },
 };
+
+export const OPTIONAL_FIELDS = [
+  ["text", "テキスト"], ["name", "予約者（登録者）"], ["industry", "業種（大分類）"], ["topic", "相談事項"], ["note", "備考"],
+];
 
 export const TYPE_LABEL = { room: "相談室", equip: "ジェトロ" };
 
@@ -147,6 +153,7 @@ export function normalizeSettings(s) {
     orgs: Array.isArray(s.orgs) ? s.orgs : d.orgs,
     industries: Array.isArray(s.industries) ? s.industries : d.industries,
     topics: Array.isArray(s.topics) ? s.topics : d.topics,
+    required: { ...d.required, ...(s.required || {}) },
   };
 }
 

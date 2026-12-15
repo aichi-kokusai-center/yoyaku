@@ -632,6 +632,7 @@ async function openForm({ edit = null, dates = [], itemIds = [], start = null, e
   $("fText").value = edit ? edit.text || "" : "";
   $("fName").value = edit ? edit.name || "" : localStorage.getItem("yoyaku.name") || "";
   $("fNote").value = edit ? edit.note || "" : "";
+  document.querySelectorAll("#resForm [data-req]").forEach((el) => el.classList.toggle("hidden", !state.settings.required[el.dataset.req]));
   fillSelect($("fIndustry"), state.settings.industries, edit?.industry);
   fillSelect($("fTopic"), state.settings.topics, edit?.topic);
   $("formErr").textContent = "";
@@ -783,9 +784,12 @@ $("resForm").addEventListener("submit", async (e) => {
   if (start == null || end == null) return err("時刻は「09:00」のように、半角数字・24時間表記で入力してください。");
   if (start >= end) return err("終了時刻は、開始時刻より後にしてください。");
   if (!itemIds.length) return err("対象アイテムを選んでください。");
-  if (!name) return err("予約者（登録者）の氏名を入力してください。");
   if (!form.org) return err("色（団体）を選んでください。");
-  localStorage.setItem("yoyaku.name", name);
+  const req = state.settings.required;
+  const vals = { text: $("fText").value.trim(), name, industry: $("fIndustry").value, topic: $("fTopic").value, note: $("fNote").value.trim() };
+  const LABEL = { text: "テキスト", name: "予約者（登録者）", industry: "業種（大分類）", topic: "相談事項", note: "備考" };
+  for (const k of Object.keys(LABEL)) if (req[k] && !vals[k]) return err(`「${LABEL[k]}」を入力してください。`);
+  if (name) localStorage.setItem("yoyaku.name", name);
   localStorage.setItem("yoyaku.org", form.org);
 
   const base = {
