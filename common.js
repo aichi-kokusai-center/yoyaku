@@ -41,7 +41,25 @@ export const DEFAULT_SETTINGS = {
   topics: ["貿易関連", "海外進出・投資関連", "企業紹介・情報提供他"],
 };
 
-export const TYPE_LABEL = { room: "相談室", equip: "備品" };
+export const TYPE_LABEL = { room: "相談室", equip: "ジェトロ" };
+
+// 初期アイテム（りざぶ郎で使っていた一覧。管理画面のボタンで登録）
+export const DEFAULT_ITEMS = [
+  ...[
+    "相談室１（大８名）", "相談室２（中７名）", "相談室３（小４名）", "応接室",
+    "【県・ジェトロ】ライブラリー（会議スペース）",
+  ].map((name) => ({ name, type: "room" })),
+  ...[
+    "【ジェトロ】ライブラリー（資料閲覧）", "【ジェトロ】個別ブース（ライブラリー）", "【ジェトロ】会議ブース（ＩＢＳＣ）",
+    "【ジェトロ】会議室", "【ジェトロ】YAMAHA黒（会議室用）", "【ジェトロ】ヤマハ白（会議室用）", "【ジェトロ】WEBカメラ（会議室用）",
+    "【ジェトロ】IBSC", "【ジェトロ】IBSC奥",
+    "【ジェトロ】Wi-Fi①（オレンジ）", "【ジェトロ】Wi-Fi②（ブラック）", "【ジェトロ】Wi-Fi③（グリーン）", "【ジェトロ】Wi-Fi④（CCG専用）5/18-3/26",
+    "【ジェトロ】PCクッションケース（NAG-1）", "【ジェトロ】PCクッションケース（NAG-2）",
+    "【ジェトロ】モバイルバッテリー（A）", "【ジェトロ】モバイルバッテリー（B）",
+    "【ジェトロ】WEBカメラ（SANWA）", "【ジェトロ】WEBカメラ（Logicool）", "【ジェトロ】マイクスピーカー（EMEET）",
+    "【ジェトロ】iPad", "【ジェトロ】プロジェクター",
+  ].map((name) => ({ name, type: "equip" })),
+];
 
 export {
   initializeApp, getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged,

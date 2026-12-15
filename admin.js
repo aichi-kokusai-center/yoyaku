@@ -8,7 +8,7 @@ import {
   signInWithEmailAndPassword, signOut, updatePassword, reauthenticateWithCredential, EmailAuthProvider,
   getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
   onSnapshot, query, where, writeBatch,
-  esc, errMsg, normalizeSettings, DEFAULT_SETTINGS, ADMIN_ID, USER_ID, ID_DOMAIN, makeSortable,
+  esc, errMsg, normalizeSettings, DEFAULT_SETTINGS, DEFAULT_ITEMS, ADMIN_ID, USER_ID, ID_DOMAIN, makeSortable,
 } from "./common.js";
 
 const adminApp = initializeApp(firebaseConfig, "admin");
@@ -56,7 +56,7 @@ async function start() {
   const snap = await getDoc(sref);
   if (!snap.exists()) {
     await setDoc(sref, DEFAULT_SETTINGS);
-    $("initMsg").textContent = "初期設定（団体の色・業種・相談事項）を登録しました。続いて、アイテム（相談室・備品）を追加してください。";
+    $("initMsg").textContent = "初期設定（団体の色・業種・相談事項）を登録しました。続いて、アイテムを追加してください（下の「初期アイテムを登録」ボタンで、りざぶ郎と同じ一覧を登録できます）。";
   }
 
   unsubs.push(
@@ -99,7 +99,7 @@ function renderItems() {
       <td><input type="text" data-field="name" value="${esc(it.name)}"></td>
       <td><select data-field="type">
         <option value="room"${(it.type || "room") === "room" ? " selected" : ""}>相談室</option>
-        <option value="equip"${it.type === "equip" ? " selected" : ""}>備品</option>
+        <option value="equip"${it.type === "equip" ? " selected" : ""}>ジェトロ</option>
       </select></td>
       <td><button class="btn small danger" data-act="del">削除</button></td>
     </tr>`).join("");
@@ -165,6 +165,29 @@ $("addItemForm").addEventListener("submit", async (e) => {
     $("newItemName").value = "";
     if (type !== itemTab) $("itemTabs").querySelector(`[data-type=${type}]`).click();
   } catch (err) { $("itemErr").textContent = errMsg(err); }
+});
+
+// 初期アイテムを登録（同じ名前のものは使い回し、一覧にないものは削除）
+$("seedBtn").addEventListener("click", async () => {
+  const byName = new Map(items.map((it) => [it.name, it]));
+  const extra = items.filter((it) => !DEFAULT_ITEMS.some((d) => d.name === it.name));
+  let msg = `アイテムを、りざぶ郎と同じ一覧（${DEFAULT_ITEMS.length}件）にします。よろしいですか？`;
+  if (extra.length) msg += `\n\n次のアイテムは一覧にないため、削除されます：\n` + extra.map((it) => "・" + it.name).join("\n");
+  if (!confirm(msg)) return;
+  $("seedBtn").disabled = true;
+  try {
+    const batch = writeBatch(db);
+    DEFAULT_ITEMS.forEach((d, i) => {
+      const order = (i + 1) * 10;
+      const cur = byName.get(d.name);
+      if (cur) batch.update(doc(db, "items", cur.id), { type: d.type, order });
+      else batch.set(doc(collection(db, "items")), { name: d.name, type: d.type, order });
+    });
+    extra.forEach((it) => batch.delete(doc(db, "items", it.id)));
+    await batch.commit();
+    flash("seedMsg", "登録しました。");
+  } catch (err) { flash("seedMsg", "登録できませんでした：" + errMsg(err)); }
+  finally { $("seedBtn").disabled = false; }
 });
 
 // ---------------- 設定の表示 ----------------

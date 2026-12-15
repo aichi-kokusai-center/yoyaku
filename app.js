@@ -16,7 +16,7 @@ const $ = (id) => document.getElementById(id);
 let hourW = 64;      // 日表示の1時間の横幅（画面の広さに合わせて変わります）
 
 const state = {
-  type: localStorage.getItem("yoyaku.type") || "room",
+  type: localStorage.getItem("yoyaku.tab") || "all",
   mode: localStorage.getItem("yoyaku.mode") || "day",
   date: ymd(new Date()),
   settings: normalizeSettings(null),
@@ -132,7 +132,7 @@ $("typeTabs").addEventListener("click", (e) => {
   const t = e.target.closest("button")?.dataset.type;
   if (!t) return;
   state.type = t;
-  localStorage.setItem("yoyaku.type", t);
+  localStorage.setItem("yoyaku.tab", t);
   render();
 });
 $("modeTabs").addEventListener("click", (e) => {
@@ -212,7 +212,7 @@ function render() {
   if (!items.length) {
     $("chartWrap").innerHTML = `<div class="empty-msg">${state.items.length
       ? "この種類のアイテムは、まだ登録されていません。"
-      : "アイテム（相談室・備品）がまだ登録されていません。<br>右上の「管理画面」から追加してください。"}</div>`;
+      : "アイテムがまだ登録されていません。<br>右上の「管理画面」から追加してください。"}</div>`;
     return;
   }
   if (state.printing) {
@@ -332,7 +332,7 @@ function renderDay(items, fromH = 0, toH = 24, W = calcHourW()) {
 
   for (const it of items) {
     const list = state.reservations.filter((r) => r.itemId === it.id && r.date === state.date).sort((a, b) => a.start - b.start);
-    const label = state.type === "all" ? `<small style="color:#777">[${TYPE_LABEL[it.type] || "相談室"}]</small> ` : "";
+    const label = "";
     html += `<tr><th class="item-head" style="width:${IW}px;min-width:${IW}px;max-width:${IW}px">${label}${esc(it.name)}</th><td>`;
     html += `<div class="lane" data-item="${esc(it.id)}" style="width:${width}px;${laneBg}">${nowLine}`;
     for (const r of list) {
@@ -361,7 +361,7 @@ function renderWeek(items, days) {
   }
   html += `</tr></thead><tbody>`;
   for (const it of items) {
-    const label = state.type === "all" ? `<small style="color:#777">[${TYPE_LABEL[it.type] || "相談室"}]</small> ` : "";
+    const label = "";
     html += `<tr><th class="item-head">${label}${esc(it.name)}</th>`;
     for (const d of days) {
       const list = state.reservations.filter((r) => r.itemId === it.id && r.date === d).sort((a, b) => a.start - b.start);

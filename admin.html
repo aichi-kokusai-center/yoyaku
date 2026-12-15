@@ -33,10 +33,10 @@
 
     <!-- アイテム -->
     <div class="card">
-      <h3>アイテム（相談室・備品）</h3>
+      <h3>アイテム（相談室・ジェトロ）</h3>
       <div class="tabs" id="itemTabs">
         <button class="btn on" data-type="room">相談室</button>
-        <button class="btn" data-type="equip">備品</button>
+        <button class="btn" data-type="equip">ジェトロ</button>
       </div>
       <table class="admin-table">
         <thead><tr><th style="width:60px">順番</th><th>アイテム名</th><th style="width:110px">種別</th><th style="width:70px"></th></tr></thead>
@@ -44,12 +44,17 @@
       </table>
       <form class="form-line" id="addItemForm" style="margin-top:10px">
         <b>追加：</b>
-        <select id="newItemType"><option value="room">相談室</option><option value="equip">備品</option></select>
+        <select id="newItemType"><option value="room">相談室</option><option value="equip">ジェトロ</option></select>
         <input type="text" id="newItemName" placeholder="例：【県・ジェトロ】ライブラリー（会議スペース）" style="flex:1;min-width:240px">
         <button class="btn primary" type="submit">追加する</button>
       </form>
       <div class="note">名前・種別は、変更すると自動で保存されます。<br>表示の順番は、左端の「☰」をつかんで上下にドラッグすると変更できます（自動で保存されます）。</div>
       <div class="error" id="itemErr"></div>
+      <div class="form-line" style="margin-top:12px;border-top:1px dashed #ccc;padding-top:10px">
+        <button class="btn" id="seedBtn" type="button">初期アイテムを登録（りざぶ郎と同じ一覧にする）</button>
+        <span class="ok-msg" id="seedMsg"></span>
+      </div>
+      <div class="note">相談室5件・ジェトロ22件を、りざぶ郎と同じ名前・順番で登録します。同じ名前のアイテムはそのまま使い（予約も残ります）、一覧にないアイテムは削除します。</div>
     </div>
 
     <!-- 色（団体） -->
