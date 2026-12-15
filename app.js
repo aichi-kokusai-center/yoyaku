@@ -4,7 +4,7 @@
 import {
   firebaseConfig, initializeApp, getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged,
   setPersistence, browserLocalPersistence, browserSessionPersistence,
-  getFirestore, collection, doc, getDocs, onSnapshot, query, where, runTransaction, serverTimestamp,
+  getFirestore, collection, doc, getDocs, onSnapshot, query, where, runTransaction, serverTimestamp, writeBatch,
   esc, ymd, parseYmd, addDays, jpDate, shortDate, weekday, holidayName, parseTime, hm, pad2, idToEmail, errMsg,
   normalizeSettings, textColorFor, ADMIN_ID, ID_DOMAIN, TYPE_LABEL,
 } from "./common.js";
@@ -54,6 +54,7 @@ onAuthStateChanged(auth, (user) => {
   $("who").textContent = isAdmin ? "（管理者でログイン中）" : "";
   ["who", "logoutBtn", "adminLink"].forEach((id) => $(id).classList.remove("hidden"));
   startListeners();
+  purgeOldReservations();
 });
 
 $("loginForm").addEventListener("submit", async (e) => {
@@ -77,6 +78,40 @@ $("logoutBtn").addEventListener("click", async () => {
   if (!confirm("ログアウトしますか？\n次回は、IDとパスワードの入力が必要です。")) return;
   await signOut(auth);
 });
+
+// ---------------------------------------------------------------
+//  1年（365日）を過ぎた予約の自動削除
+//  情報管理のため、利用日から365日を過ぎた予約と、二重予約チェック用の
+//  データ（locks）を削除します。予約表を開いたときに、各パソコンで
+//  1日1回だけ実行します（Firebase の無料プランで動くしくみ）。
+// ---------------------------------------------------------------
+const KEEP_DAYS = 365;
+
+async function purgeOldReservations() {
+  const today = ymd(new Date());
+  if (localStorage.getItem("yoyaku.purged") === today) return;
+  const cutoff = ymd(addDays(new Date(), -KEEP_DAYS));   // この日付より前の予約を削除
+  try {
+    const snap = await getDocs(query(collection(db, "reservations"), where("date", "<", cutoff)));
+    const refs = [];
+    const lockIds = new Set();
+    snap.docs.forEach((d) => {
+      refs.push(d.ref);
+      const r = d.data();
+      if (r.itemId && r.date) lockIds.add(r.itemId + "_" + r.date);
+    });
+    lockIds.forEach((id) => refs.push(doc(db, "locks", id)));
+    for (let i = 0; i < refs.length; i += 400) {
+      const batch = writeBatch(db);
+      refs.slice(i, i + 400).forEach((ref) => batch.delete(ref));
+      await batch.commit();
+    }
+    localStorage.setItem("yoyaku.purged", today);
+    if (snap.size) console.info(`1年を過ぎた予約を ${snap.size} 件削除しました（${cutoff} より前）。`);
+  } catch (err) {
+    console.warn("古い予約の自動削除に失敗しました（次回また試します）", err);
+  }
+}
 
 // ---------------------------------------------------------------
 //  データの読み込み（リアルタイムで更新）
