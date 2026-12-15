@@ -13,7 +13,7 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 
 const $ = (id) => document.getElementById(id);
-const HOUR_W = 64; // 1時間の横幅（ピクセル）
+let hourW = 64;      // 日表示の1時間の横幅（画面の広さに合わせて変わります）
 
 const state = {
   type: localStorage.getItem("yoyaku.type") || "room",
@@ -25,6 +25,9 @@ const state = {
   rangeKey: "",
   unsubs: [],
   unsubRes: null,
+  sideMonth: null,     // 左のカレンダーに表示している月
+  needScroll: true,    // 日表示で、最初の時間帯までスクロールするか
+  printing: false,
 };
 
 // ---------------------------------------------------------------
@@ -136,13 +139,13 @@ $("modeTabs").addEventListener("click", (e) => {
   const m = e.target.closest("button")?.dataset.mode;
   if (!m) return;
   state.mode = m;
+  state.needScroll = true;
   localStorage.setItem("yoyaku.mode", m);
   changed();
 });
 $("prevBtn").addEventListener("click", () => move(-1));
 $("nextBtn").addEventListener("click", () => move(1));
 $("todayBtn").addEventListener("click", () => { state.date = ymd(new Date()); changed(); });
-$("datePick").addEventListener("change", (e) => { if (e.target.value) { state.date = e.target.value; changed(); } });
 $("newBtn").addEventListener("click", () => openForm({ dates: [state.date] }));
 
 function move(dir) {
@@ -150,6 +153,7 @@ function move(dir) {
   changed();
 }
 function changed() {
+  state.sideMonth = null; // 左のカレンダーを選んだ日の月に合わせる
   subscribeReservations();
   render();
 }
@@ -189,15 +193,18 @@ function render() {
   if ($("mainView").classList.contains("hidden")) return;
   document.querySelectorAll("#typeTabs .btn").forEach((b) => b.classList.toggle("on", b.dataset.type === state.type));
   document.querySelectorAll("#modeTabs .btn").forEach((b) => b.classList.toggle("on", b.dataset.mode === state.mode));
-  $("datePick").value = state.date;
   const { days } = viewRange();
   $("dateLabel").textContent = state.mode === "day" ? jpDate(state.date) : `${shortDate(days[0])} 〜 ${shortDate(days[6])}`;
   $("prevBtn").textContent = state.mode === "day" ? "◀ 前日" : "◀ 前週";
   $("nextBtn").textContent = state.mode === "day" ? "翌日 ▶" : "翌週 ▶";
+  $("todayBtn").textContent = state.mode === "day" ? "今日" : "今週";
+  renderSideCal();
 
   $("legend").innerHTML = state.settings.orgs
     .map((o) => `<span><i class="swatch" style="background:${esc(o.color)}"></i>${esc(o.name)}</span>`).join("")
-    + `<span style="color:#666">${state.mode === "day"
+    + `<span style="color:#666">${matchMedia("(pointer: coarse)").matches
+      ? "※空いている所をタップすると、予約を登録できます。予約をタップすると、変更・削除できます。"
+      : state.mode === "day"
       ? "※空いている時間帯をドラッグ（またはクリック）すると、予約を登録できます。予約をクリックすると、変更・削除できます。"
       : "※空いている欄をクリックすると、予約を登録できます。予約をクリックすると、変更・削除できます。"}</span>`;
 
@@ -208,36 +215,136 @@ function render() {
       : "アイテム（相談室・備品）がまだ登録されていません。<br>右上の「管理画面」から追加してください。"}</div>`;
     return;
   }
-  $("chartWrap").innerHTML = state.mode === "day" ? renderDay(items) : renderWeek(items, days);
+  if (state.printing) {
+    // 印刷：設定の時間帯だけを、A4横に収まる幅で
+    const { startHour, endHour } = state.settings;
+    const W = Math.floor((PRINT_W - itemW()) / Math.max(1, endHour - startHour));
+    $("chartWrap").innerHTML = state.mode === "day" ? renderDay(items, startHour, endHour, W) : renderWeek(items, days);
+    return;
+  }
+  const wrap = $("chartWrap");
+  const keepLeft = wrap.scrollLeft;
+  wrap.innerHTML = state.mode === "day" ? renderDay(items) : renderWeek(items, days);
+  if (state.mode === "day") {
+    // 最初は、よく使う時間帯（管理画面で設定、初期値 8時〜20時）が見えるように
+    wrap.scrollLeft = state.needScroll ? Math.max(0, state.settings.startHour * hourW - 14) : keepLeft;
+    state.needScroll = false;
+  }
 }
 
-function renderDay(items) {
+// ---------------------------------------------------------------
+//  左のカレンダー（日付をクリックするとその日へ）
+// ---------------------------------------------------------------
+function renderSideCal() {
+  if (!state.sideMonth) { state.sideMonth = parseYmd(state.date); state.sideMonth.setDate(1); }
+  const m = state.sideMonth;
+  const first = new Date(m.getFullYear(), m.getMonth(), 1);
+  const start = addDays(first, -first.getDay());
+  const today = ymd(new Date());
+  const shown = new Set(viewRange().days);
+  let h = `<div class="cal-head">
+      <button type="button" class="btn small" data-side="-1" title="前の月">◀</button>
+      <b>${m.getFullYear()}年${m.getMonth() + 1}月</b>
+      <button type="button" class="btn small" data-side="1" title="次の月">▶</button></div>
+    <table><tr>` + ["日", "月", "火", "水", "木", "金", "土"].map((w, i) => `<th class="${i === 0 ? "sun" : i === 6 ? "sat" : ""}">${w}</th>`).join("") + `</tr>`;
+  for (let i = 0; i < 42; i++) {
+    const d = addDays(start, i);
+    if (i % 7 === 0) {
+      if (d.getMonth() !== m.getMonth() && i > 0) break;
+      h += "<tr>";
+    }
+    const s = ymd(d);
+    const cls = ["day", d.getMonth() !== m.getMonth() ? "other" : "", shown.has(s) ? "sel" : "", s === today ? "today" : "",
+      d.getDay() === 0 ? "sun" : d.getDay() === 6 ? "sat" : ""].join(" ");
+    h += `<td class="${cls}" data-date="${s}">${d.getDate()}</td>`;
+    if (i % 7 === 6) h += "</tr>";
+  }
+  h += `</table>`;
+  $("sideCal").innerHTML = h;
+}
+$("sideCal").addEventListener("click", (e) => {
+  const nav = e.target.closest("[data-side]");
+  if (nav) {
+    state.sideMonth = new Date(state.sideMonth.getFullYear(), state.sideMonth.getMonth() + Number(nav.dataset.side), 1);
+    renderSideCal();
+    return;
+  }
+  const td = e.target.closest("td.day");
+  if (!td) return;
+  state.date = td.dataset.date;
+  changed();
+});
+
+// 画面の大きさが変わったら描き直す
+let resizeTimer = 0;
+window.addEventListener("resize", () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => { state.needScroll = true; render(); }, 200);
+});
+
+// ---------------------------------------------------------------
+//  印刷（A4横に収まるように）
+// ---------------------------------------------------------------
+const PRINT_W = 1040; // A4横の印刷範囲のおよその幅（ピクセル）
+window.addEventListener("beforeprint", () => {
+  state.printing = true;
+  $("printHead").textContent = `${state.settings.title}　${$("dateLabel").textContent}`;
+  render();
+});
+window.addEventListener("afterprint", () => {
+  state.printing = false;
+  state.needScroll = true;
+  render();
+});
+$("printBtn").addEventListener("click", () => window.print());
+
+// 日表示の1時間の幅：最初に見せたい時間帯（管理画面の設定）が画面に収まるように決める
+function itemW() {
+  return window.innerWidth < 700 ? 110 : 220;
+}
+function calcHourW() {
   const { startHour, endHour } = state.settings;
-  const hours = Math.max(1, endHour - startHour);
-  const width = hours * HOUR_W;
-  const startMin = startHour * 60, endMin = endHour * 60;
+  const avail = $("chartWrap").clientWidth - 20 - itemW();
+  return Math.max(44, Math.min(110, Math.floor(avail / Math.max(1, endHour - startHour))));
+}
+
+// fromH〜toH 時を表示（ふだんは0〜24時。印刷のときは設定の時間帯だけ）
+function renderDay(items, fromH = 0, toH = 24, W = calcHourW()) {
+  hourW = W;
+  const IW = itemW();
+  const base = fromH * 60, width = (toH - fromH) * W;
   const isToday = state.date === ymd(new Date());
 
-  let html = `<table class="chart"><thead><tr><th class="item-head">アイテム</th>`;
-  for (let h = startHour; h < endHour; h++) html += `<th class="hour-head" style="width:${HOUR_W}px;min-width:${HOUR_W}px">${h}:00</th>`;
-  html += `</tr></thead><tbody>`;
-  const laneBg = `background-image:linear-gradient(90deg, #c9c2dc 1px, transparent 1px), linear-gradient(90deg, #ece8f5 1px, transparent 1px);`
-    + `background-size:${HOUR_W}px 100%, ${HOUR_W / 2}px 100%;${isToday ? "background-color:#fffbe6;" : ""}`;
+  // 時刻の目盛り（数字が線の真上に来るように）
+  let axis = "";
+  for (let h = fromH; h <= toH; h++) {
+    const cls = h === fromH ? "first" : h === toH ? "last" : "";
+    axis += `<span class="tick-label ${cls}" style="left:${(h - fromH) * W}px">${h}</span>`;
+  }
+  let html = `<table class="chart day-chart"><thead><tr><th class="item-head" style="width:${IW}px;min-width:${IW}px;max-width:${IW}px">アイテム</th>`
+    + `<th class="axis-head"><div class="axis" style="width:${width}px;background-size:${W}px 6px">${axis}</div></th></tr></thead><tbody>`;
+  const laneBg = `background-image:linear-gradient(90deg, #a99fc8 1px, transparent 1px), linear-gradient(90deg, #e6e1f1 1px, transparent 1px);`
+    + `background-size:${W}px 100%, ${W / 2}px 100%;${isToday ? "background-color:#fffbe6;" : ""}`;
+  const now = new Date();
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const nowLine = isToday && nowMin >= base && nowMin <= toH * 60
+    ? `<div class="now-line" style="left:${((nowMin - base) / 60) * W}px" title="現在時刻"></div>` : "";
 
   for (const it of items) {
     const list = state.reservations.filter((r) => r.itemId === it.id && r.date === state.date).sort((a, b) => a.start - b.start);
     const label = state.type === "all" ? `<small style="color:#777">[${TYPE_LABEL[it.type] || "相談室"}]</small> ` : "";
-    html += `<tr><th class="item-head">${label}${esc(it.name)}</th><td colspan="${hours}">`;
-    html += `<div class="lane" data-item="${esc(it.id)}" style="width:${width}px;${laneBg}">`;
+    html += `<tr><th class="item-head" style="width:${IW}px;min-width:${IW}px;max-width:${IW}px">${label}${esc(it.name)}</th><td>`;
+    html += `<div class="lane" data-item="${esc(it.id)}" style="width:${width}px;${laneBg}">${nowLine}`;
     for (const r of list) {
-      const s = Math.min(Math.max(r.start, startMin), endMin);
-      const e = Math.min(Math.max(r.end, startMin), endMin);
-      const left = ((s - startMin) / 60) * HOUR_W;
-      const w = Math.max(((e - s) / 60) * HOUR_W, 8);
+      const s = Math.min(Math.max(r.start, base), toH * 60);
+      const e = Math.min(Math.max(r.end, base), toH * 60);
+      if (e <= s && !(r.start >= base && r.start < toH * 60)) continue; // 表示範囲の外
+      const left = ((s - base) / 60) * W;
+      const w = Math.max(((e - s) / 60) * W, 6);
       const st = styleOf(r);
       html += `<div class="bar${st ? "" : " nocolor"}" data-id="${esc(r.id)}" title="${esc(tooltip(r))}" `
-        + `style="left:${Math.min(left, width - 8)}px;width:${w}px;${st}">`
-        + `${hm(r.start)}-${hm(r.end)} ${esc(r.name)}<br>${esc(r.text || "")}</div>`;
+        + `style="left:${Math.min(left, width - 6)}px;width:${w}px;${st}">`
+        + `<span class="bar-time">${hm(r.start)}-${hm(r.end)}</span> ${esc(r.name)}${r.text ? "｜" + esc(r.text) : ""}</div>`;
     }
     html += `</div></td></tr>`;
   }
@@ -283,6 +390,7 @@ $("chartWrap").addEventListener("click", (e) => {
   if (dayLink) {
     state.date = dayLink.dataset.day;
     state.mode = "day";
+    state.needScroll = true;
     localStorage.setItem("yoyaku.mode", "day");
     changed();
     return;
@@ -291,7 +399,7 @@ $("chartWrap").addEventListener("click", (e) => {
   if (lane) {
     if (Date.now() - laneDrag.doneAt < 600) return; // ドラッグで開いた直後のクリックは無視
     const m = slotAt(lane, e.clientX);
-    openForm({ dates: [state.date], itemIds: [lane.dataset.item], start: m, end: Math.min(m + 60, state.settings.endHour * 60) });
+    openForm({ dates: [state.date], itemIds: [lane.dataset.item], start: m, end: Math.min(m + 60, 24 * 60) });
     return;
   }
   const cell = e.target.closest(".week-cell");
@@ -303,19 +411,18 @@ const laneDrag = { lane: null, from: 0, box: null, moved: false, doneAt: 0 };
 
 // 画面上の位置 → 30分単位の時刻（分）
 function slotAt(lane, clientX) {
-  const { startHour, endHour } = state.settings;
   const x = clientX - lane.getBoundingClientRect().left;
-  const m = startHour * 60 + Math.floor((x / HOUR_W) * 2) * 30;
-  return Math.min(Math.max(m, startHour * 60), endHour * 60 - 30);
+  const m = Math.floor((x / hourW) * 2) * 30;
+  return Math.min(Math.max(m, 0), 24 * 60 - 30);
 }
 function dragRange(clientX) {
   const m = slotAt(laneDrag.lane, clientX);
   return { start: Math.min(laneDrag.from, m), end: Math.max(laneDrag.from, m) + 30 };
 }
 function drawDragBox(r) {
-  const left = ((r.start - state.settings.startHour * 60) / 60) * HOUR_W;
+  const left = (r.start / 60) * hourW;
   laneDrag.box.style.left = left + "px";
-  laneDrag.box.style.width = ((r.end - r.start) / 60) * HOUR_W + "px";
+  laneDrag.box.style.width = ((r.end - r.start) / 60) * hourW + "px";
   laneDrag.box.textContent = `${hm(r.start)}〜${hm(r.end)}`;
 }
 
@@ -362,7 +469,10 @@ const form = { mode: "new", edit: null, dates: new Set(), itemIds: new Set(), or
 function fillTimeList() {
   const { startHour, endHour } = state.settings;
   let h = "";
-  for (let m = startHour * 60; m <= endHour * 60; m += 30) h += `<option value="${hhmm(m)}">`;
+  // よく使う時間帯を先に、それ以外をあとに並べる
+  const all = [...Array(49)].map((_, i) => i * 30);
+  const main = all.filter((m) => m >= startHour * 60 && m <= endHour * 60);
+  for (const m of [...main, ...all.filter((m) => !main.includes(m))]) h += `<option value="${hhmm(m)}">`;
   $("timeList").innerHTML = h;
 }
 

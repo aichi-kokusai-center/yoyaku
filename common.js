@@ -138,7 +138,7 @@ export function textColorFor(hex) {
   if (!m) return "#222";
   const n = parseInt(m[1], 16);
   const r = n >> 16, g = (n >> 8) & 255, b = n & 255;
-  return r * 0.299 + g * 0.587 + b * 0.114 > 150 ? "#222" : "#fff";
+  return r * 0.299 + g * 0.587 + b * 0.114 > 140 ? "#222" : "#fff";
 }
 
 // 表の行をドラッグ＆ドロップで並べ替えられるようにする

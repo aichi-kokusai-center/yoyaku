@@ -82,8 +82,9 @@
     <div class="card">
       <h3>表示の設定</h3>
       <div class="form-line"><label>予約表のタイトル</label><input type="text" id="sTitle" style="flex:1;min-width:240px"></div>
-      <div class="form-line"><label>タイムチャートの時間帯</label>
+      <div class="form-line"><label>よく使う時間帯</label>
         <select id="sStart"></select> 時 〜 <select id="sEnd"></select> 時</div>
+      <div class="note">予約表は0時〜24時まで表示されます（横にスクロールできます）。ここで選んだ時間帯が、開いたときに画面に収まるように表示されます。印刷もこの時間帯で行います。</div>
       <div class="form-line"><button class="btn primary" id="saveViewBtn" type="button">表示の設定を保存</button><span class="ok-msg" id="viewMsg"></span></div>
     </div>
 

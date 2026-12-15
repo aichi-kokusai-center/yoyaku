@@ -64,7 +64,6 @@ button { cursor: pointer; }
 .toolbar .group .btn:first-child { border-radius: 4px 0 0 4px; }
 .toolbar .group .btn:last-child { border-radius: 0 4px 4px 0; }
 .toolbar .date-label { font-size: 16px; font-weight: bold; min-width: 190px; text-align: center; }
-.toolbar input[type=date] { padding: 4px; }
 .toolbar .spacer { flex: 1; }
 
 .legend { display: flex; gap: 12px; padding: 6px 16px; font-size: 12px; flex-wrap: wrap; }
@@ -72,8 +71,41 @@ button { cursor: pointer; }
 .swatch { display: inline-block; width: 14px; height: 14px; border: 1px solid #888; vertical-align: middle; }
 .swatch.none { background: repeating-linear-gradient(45deg, #fff 0 3px, #ccc 3px 4px); }
 
+/* ===== 予約表の配置（左にカレンダー、右に表） ===== */
+.main-layout { display: flex; align-items: flex-start; }
+.side {
+  flex: 0 0 auto; width: 240px; padding: 10px 10px 20px; background: #fff;
+  border-right: 1px solid #ddd; align-self: stretch;
+}
+.main-col { flex: 1; min-width: 0; }
+.side-cal { user-select: none; }
+.side-cal .cal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.side-cal table { border-collapse: collapse; width: 100%; }
+.side-cal th { font-size: 12px; font-weight: normal; background: #5b4a8b; color: #fff; padding: 2px 0; }
+.side-cal th.sun { background: #b5475a; color: #fff; }
+.side-cal th.sat { background: #3e6db5; color: #fff; }
+.side-cal td { text-align: center; padding: 4px 0; font-size: 14px; cursor: pointer; border: 1px solid #eee; }
+.side-cal td:hover { background: #eee8f8; }
+.side-cal td.other { color: #bbb; }
+.side-cal td.sel { background: #5b4a8b; color: #fff; font-weight: bold; }
+.side-cal td.today { outline: 2px solid #f0b400; outline-offset: -2px; }
+
 /* ===== タイムチャート ===== */
-.chart-wrap { padding: 8px 16px 40px; overflow-x: auto; }
+.chart-wrap { margin-left: 16px; padding: 8px 0 40px; overflow-x: auto; }
+.print-head { display: none; }
+.axis-head { padding: 0 !important; background: #fff !important; }
+.axis {
+  position: relative; height: 26px;
+  background-image: linear-gradient(90deg, #8a80aa 1px, transparent 1px);
+  background-repeat: repeat-x; background-position: left bottom;
+}
+.tick-label {
+  position: absolute; bottom: 6px; transform: translateX(-50%);
+  font-size: 12px; line-height: 1; color: #333;
+}
+.tick-label.first { transform: translateX(2px); }
+.tick-label.last { transform: translateX(calc(-100% - 2px)); }
+.now-line { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px solid #e53935; z-index: 1; pointer-events: none; }
 .chart { border-collapse: collapse; background: #fff; }
 .chart th, .chart td { border: 1px solid #c9c2dc; padding: 0; }
 .chart .item-head {
@@ -83,7 +115,6 @@ button { cursor: pointer; }
 }
 .chart thead th { background: #ece8f5; font-weight: normal; font-size: 12px; height: 26px; }
 .chart thead .item-head { z-index: 4; }
-.hour-head { text-align: left; padding-left: 3px !important; }
 .lane {
   position: relative; height: 52px; cursor: copy; user-select: none;
 }
@@ -189,12 +220,58 @@ button { cursor: pointer; }
 }
 .tabs { display: flex; gap: 4px; margin-bottom: 10px; }
 
-@media (max-width: 640px) {
-  .form-table th { width: 100px; font-size: 13px; }
-  .toolbar .date-label { min-width: 0; font-size: 14px; }
+/* ===== スマホ・小さい画面 ===== */
+@media (max-width: 900px) {
+  .main-layout { flex-direction: column; align-items: stretch; }
+  .side { width: 100%; border-right: none; border-bottom: 1px solid #ddd; padding: 8px; }
+  .side-cal { max-width: 340px; margin: 0 auto; }
+  .side-cal td { padding: 6px 0; }
+}
+@media (max-width: 700px) {
+  body { font-size: 15px; }
+  .header { padding: 8px 10px; gap: 8px; }
+  .header h1 { font-size: 15px; flex-basis: 100%; }
+  .toolbar { padding: 8px; gap: 6px; }
+  .toolbar .btn { padding: 6px 10px; }
+  .toolbar .date-label { order: -1; flex-basis: 100%; min-width: 0; font-size: 15px; }
+  .toolbar .spacer { display: none; }
+  .legend { padding: 6px 8px; }
+  .chart-wrap { margin-left: 6px; padding: 6px 0 30px; }
+  .chart .item-head { font-size: 12px; padding: 3px 5px; }
+  .modal-bg { padding: 0; }
+  .modal { border-radius: 0; min-height: 100%; padding: 12px; }
+  .form-table, .form-table tbody, .form-table tr, .form-table th, .form-table td { display: block; width: 100%; }
+  .form-table th { border-bottom: none; padding: 5px 8px; }
+  .form-table td { padding: 8px; }
+  .form-table input[type=text], .form-table textarea, .form-table select { font-size: 16px; } /* iPhoneで拡大されないように */
+  .form-table .time { width: 90px; }
+  .modal .buttons .btn { padding: 10px 18px; }
+  .login-box { margin: 20px 10px; padding: 18px; }
+  .login-box input { font-size: 16px; }
+  .admin-main { padding: 8px; }
+  .card { padding: 12px; }
+  .form-line label { min-width: 0; flex-basis: 100%; }
+  .form-line input[type=password] { font-size: 16px; }
 }
 
+/* ===== 印刷（A4横） ===== */
+@page { size: A4 landscape; margin: 8mm; }
 @media print {
-  .header, .toolbar, .legend { display: none; }
-  .chart-wrap { overflow: visible; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { background: #fff; font-size: 11px; }
+  .header, .toolbar, .side, .modal-bg { display: none !important; }
+  .main-layout { display: block; }
+  .legend { padding: 0 0 4px; }
+  .legend span[style] { display: none; }
+  .print-head { display: block; font-size: 15px; font-weight: bold; margin-bottom: 4px; }
+  .chart-wrap { overflow: visible; padding: 0; margin: 0; }
+  .chart .item-head { position: static; font-size: 11px; }
+  .chart tr { break-inside: avoid; }
+  .lane { height: 40px; }
+  .lane .bar { font-size: 10px; box-shadow: none; }
+  .now-line, .sel-box { display: none; }
+  .chart:not(.day-chart) { width: 100%; table-layout: fixed; }
+  .chart:not(.day-chart) .item-head { min-width: 0; width: 170px; }
+  .week-cell { width: auto; min-width: 0; }
+  .chip { white-space: normal; font-size: 10px; }
 }

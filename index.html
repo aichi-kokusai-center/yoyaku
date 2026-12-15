@@ -33,27 +33,37 @@
   </div>
 
   <!-- 予約表 -->
-  <div id="mainView" class="hidden">
-    <div class="toolbar">
-      <div class="group" id="typeTabs">
-        <button class="btn" data-type="room">相談室</button>
-        <button class="btn" data-type="equip">備品</button>
-        <button class="btn" data-type="all">すべて</button>
+  <div id="mainView" class="main-layout hidden">
+    <!-- 左：カレンダー -->
+    <aside class="side">
+      <div class="side-cal" id="sideCal"></div>
+    </aside>
+
+    <div class="main-col">
+      <div class="toolbar">
+        <div class="group" id="typeTabs">
+          <button class="btn" data-type="room">相談室</button>
+          <button class="btn" data-type="equip">備品</button>
+          <button class="btn" data-type="all">すべて</button>
+        </div>
+        <div class="group" id="modeTabs">
+          <button class="btn" data-mode="day">日</button>
+          <button class="btn" data-mode="week">週</button>
+        </div>
+        <div class="group nav-group">
+          <button class="btn" id="prevBtn">◀ 前日</button>
+          <button class="btn" id="todayBtn">今日</button>
+          <button class="btn" id="nextBtn">翌日 ▶</button>
+        </div>
+        <span class="date-label" id="dateLabel"></span>
+        <span class="spacer"></span>
+        <button class="btn" id="printBtn" title="A4横で印刷します">🖨 印刷</button>
+        <button class="btn primary" id="newBtn">＋ 新規予約</button>
       </div>
-      <div class="group" id="modeTabs">
-        <button class="btn" data-mode="day">日</button>
-        <button class="btn" data-mode="week">週</button>
-      </div>
-      <button class="btn" id="prevBtn">◀ 前</button>
-      <button class="btn" id="todayBtn">今日</button>
-      <button class="btn" id="nextBtn">次 ▶</button>
-      <span class="date-label" id="dateLabel"></span>
-      <input type="date" id="datePick" title="日付を選んで移動">
-      <span class="spacer"></span>
-      <button class="btn primary" id="newBtn">＋ 新規予約</button>
+      <div class="print-head" id="printHead"></div>
+      <div class="legend" id="legend"></div>
+      <div class="chart-wrap" id="chartWrap"></div>
     </div>
-    <div class="legend" id="legend"></div>
-    <div class="chart-wrap" id="chartWrap"></div>
   </div>
 
   <!-- 予約フォーム -->
