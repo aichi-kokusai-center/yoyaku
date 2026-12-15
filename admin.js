@@ -1,0 +1,299 @@
+// =============================================================
+//  管理画面
+//  予約表のログインとは別に、管理者パスワードでログインします。
+//  （このページを閉じるとログアウトされます）
+// =============================================================
+import {
+  firebaseConfig, initializeApp, initializeAuth, inMemoryPersistence,
+  signInWithEmailAndPassword, signOut, updatePassword, reauthenticateWithCredential, EmailAuthProvider,
+  getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
+  onSnapshot, query, where, writeBatch,
+  esc, errMsg, normalizeSettings, DEFAULT_SETTINGS, ADMIN_ID, USER_ID, ID_DOMAIN,
+} from "./common.js";
+
+const adminApp = initializeApp(firebaseConfig, "admin");
+const auth = initializeAuth(adminApp, { persistence: inMemoryPersistence });
+const db = getFirestore(adminApp);
+const ADMIN_EMAIL = ADMIN_ID + ID_DOMAIN;
+const USER_EMAIL = USER_ID + ID_DOMAIN;
+
+const $ = (id) => document.getElementById(id);
+const flash = (id, text) => { $(id).textContent = text; setTimeout(() => { if ($(id).textContent === text) $(id).textContent = ""; }, 4000); };
+
+let settings = normalizeSettings(null);
+let items = [];
+let itemTab = "room";
+let orgsDraft = [];
+let unsubs = [];
+
+// ---------------- ログイン ----------------
+$("loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("loginErr").textContent = "";
+  try {
+    await signInWithEmailAndPassword(auth, ADMIN_EMAIL, $("adminPw").value);
+    $("adminPw").value = "";
+    await start();
+  } catch (err) {
+    $("loginErr").textContent = errMsg(err).replace("IDまたは", "");
+  }
+});
+
+$("logoutBtn").addEventListener("click", async () => {
+  unsubs.forEach((f) => f());
+  unsubs = [];
+  await signOut(auth);
+  location.href = "index.html";
+});
+
+async function start() {
+  $("loginView").classList.add("hidden");
+  $("mainView").classList.remove("hidden");
+  $("logoutBtn").classList.remove("hidden");
+
+  // 初めて使うとき：設定の初期値を作る
+  const sref = doc(db, "settings", "main");
+  const snap = await getDoc(sref);
+  if (!snap.exists()) {
+    await setDoc(sref, DEFAULT_SETTINGS);
+    $("initMsg").textContent = "初期設定（団体の色・業種・相談事項）を作りました。次に、アイテム（相談室・備品）を追加してください。";
+  }
+
+  unsubs.push(
+    onSnapshot(sref, (s) => {
+      settings = normalizeSettings(s.exists() ? s.data() : null);
+      showSettings();
+    }),
+    onSnapshot(collection(db, "items"), (s) => {
+      items = s.docs.map((d) => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || String(a.name).localeCompare(String(b.name), "ja"));
+      renderItems();
+    }),
+  );
+}
+
+// ---------------- アイテム ----------------
+$("itemTabs").addEventListener("click", (e) => {
+  const t = e.target.closest("button")?.dataset.type;
+  if (!t) return;
+  itemTab = t;
+  document.querySelectorAll("#itemTabs .btn").forEach((b) => b.classList.toggle("on", b.dataset.type === t));
+  $("newItemType").value = t;
+  renderItems();
+});
+
+function tabItems() {
+  return items.filter((i) => (i.type || "room") === itemTab);
+}
+
+function renderItems() {
+  const list = tabItems();
+  if (!list.length) {
+    $("itemRows").innerHTML = `<tr><td colspan="4" style="text-align:center;color:#777;padding:14px">まだありません。下の「追加」から登録してください。</td></tr>`;
+    return;
+  }
+  $("itemRows").innerHTML = list.map((it, i) => `
+    <tr data-id="${esc(it.id)}">
+      <td class="admin-row-btns">
+        <button class="btn small" data-act="up" ${i === 0 ? "disabled" : ""}>▲</button>
+        <button class="btn small" data-act="down" ${i === list.length - 1 ? "disabled" : ""}>▼</button>
+      </td>
+      <td><input type="text" data-field="name" value="${esc(it.name)}"></td>
+      <td><select data-field="type">
+        <option value="room"${(it.type || "room") === "room" ? " selected" : ""}>相談室</option>
+        <option value="equip"${it.type === "equip" ? " selected" : ""}>備品</option>
+      </select></td>
+      <td><button class="btn small danger" data-act="del">削除</button></td>
+    </tr>`).join("");
+}
+
+$("itemRows").addEventListener("change", async (e) => {
+  const tr = e.target.closest("tr");
+  const field = e.target.dataset.field;
+  if (!tr || !field) return;
+  let value = e.target.value.trim();
+  if (field === "name" && !value) { $("itemErr").textContent = "名前を空にはできません。"; renderItems(); return; }
+  $("itemErr").textContent = "";
+  try {
+    const data = { [field]: value };
+    if (field === "type") data.order = nextOrder(value);
+    await updateDoc(doc(db, "items", tr.dataset.id), data);
+  } catch (err) { $("itemErr").textContent = errMsg(err); }
+});
+
+$("itemRows").addEventListener("click", async (e) => {
+  const btn = e.target.closest("button[data-act]");
+  if (!btn) return;
+  const id = btn.closest("tr").dataset.id;
+  const list = tabItems();
+  const idx = list.findIndex((i) => i.id === id);
+  $("itemErr").textContent = "";
+  try {
+    if (btn.dataset.act === "del") {
+      const it = list[idx];
+      const snap = await getDocs(query(collection(db, "reservations"), where("itemId", "==", id)));
+      const msg = `「${it.name}」を削除しますか？` + (snap.size ? `\n\nこのアイテムには予約が ${snap.size} 件あります。削除すると予約表に表示されなくなります。` : "");
+      if (!confirm(msg)) return;
+      await deleteDoc(doc(db, "items", id));
+      return;
+    }
+    const j = btn.dataset.act === "up" ? idx - 1 : idx + 1;
+    if (j < 0 || j >= list.length) return;
+    const reordered = [...list];
+    [reordered[idx], reordered[j]] = [reordered[j], reordered[idx]];
+    const batch = writeBatch(db);
+    reordered.forEach((it, i) => batch.update(doc(db, "items", it.id), { order: (i + 1) * 10 }));
+    await batch.commit();
+  } catch (err) { $("itemErr").textContent = errMsg(err); }
+});
+
+function nextOrder(type) {
+  const list = items.filter((i) => (i.type || "room") === type);
+  return list.length ? Math.max(...list.map((i) => i.order ?? 0)) + 10 : 10;
+}
+
+$("addItemForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const name = $("newItemName").value.trim();
+  const type = $("newItemType").value;
+  if (!name) { $("itemErr").textContent = "アイテム名を入力してください。"; return; }
+  $("itemErr").textContent = "";
+  try {
+    await addDoc(collection(db, "items"), { name, type, order: nextOrder(type) });
+    $("newItemName").value = "";
+    if (type !== itemTab) $("itemTabs").querySelector(`[data-type=${type}]`).click();
+  } catch (err) { $("itemErr").textContent = errMsg(err); }
+});
+
+// ---------------- 設定の表示 ----------------
+function showSettings() {
+  orgsDraft = settings.orgs.map((o) => ({ ...o }));
+  renderOrgs();
+  $("industries").value = settings.industries.join("\n");
+  $("topics").value = settings.topics.join("\n");
+  $("sTitle").value = settings.title;
+  const opts = (sel) => [...Array(25)].map((_, h) => `<option value="${h}"${h === sel ? " selected" : ""}>${h}</option>`).join("");
+  $("sStart").innerHTML = opts(settings.startHour);
+  $("sEnd").innerHTML = opts(settings.endHour);
+}
+
+function renderOrgs() {
+  $("orgRows").innerHTML = orgsDraft.map((o, i) => `
+    <tr data-i="${i}">
+      <td class="admin-row-btns">
+        <button class="btn small" data-act="up" ${i === 0 ? "disabled" : ""}>▲</button>
+        <button class="btn small" data-act="down" ${i === orgsDraft.length - 1 ? "disabled" : ""}>▼</button>
+      </td>
+      <td><input type="text" data-field="name" value="${esc(o.name)}"></td>
+      <td><input type="color" data-field="color" value="${esc(o.color)}"></td>
+      <td><button class="btn small danger" data-act="del">削除</button></td>
+    </tr>`).join("");
+}
+$("orgRows").addEventListener("input", (e) => {
+  const i = Number(e.target.closest("tr")?.dataset.i);
+  const f = e.target.dataset.field;
+  if (f) orgsDraft[i][f] = e.target.value;
+});
+$("orgRows").addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-act]");
+  if (!btn) return;
+  const i = Number(btn.closest("tr").dataset.i);
+  if (btn.dataset.act === "del") orgsDraft.splice(i, 1);
+  else {
+    const j = btn.dataset.act === "up" ? i - 1 : i + 1;
+    [orgsDraft[i], orgsDraft[j]] = [orgsDraft[j], orgsDraft[i]];
+  }
+  renderOrgs();
+});
+$("addOrgBtn").addEventListener("click", () => { orgsDraft.push({ name: "", color: "#88aaff" }); renderOrgs(); });
+
+async function saveSettings(patch, msgId) {
+  try {
+    await setDoc(doc(db, "settings", "main"), patch, { merge: true });
+    flash(msgId, "保存しました。");
+  } catch (err) { flash(msgId, "保存できませんでした：" + errMsg(err)); }
+}
+
+$("saveOrgBtn").addEventListener("click", () => {
+  const orgs = orgsDraft.map((o) => ({ name: o.name.trim(), color: o.color })).filter((o) => o.name);
+  if (new Set(orgs.map((o) => o.name)).size !== orgs.length) { flash("orgMsg", "同じ団体名が2つあります。"); return; }
+  saveSettings({ orgs }, "orgMsg");
+});
+
+const lines = (id) => [...new Set($(id).value.split("\n").map((s) => s.trim()).filter(Boolean))];
+$("saveChoicesBtn").addEventListener("click", () => saveSettings({ industries: lines("industries"), topics: lines("topics") }, "choicesMsg"));
+
+$("saveViewBtn").addEventListener("click", () => {
+  const startHour = Number($("sStart").value), endHour = Number($("sEnd").value);
+  if (startHour >= endHour) { flash("viewMsg", "終わりの時刻は、始まりより後にしてください。"); return; }
+  saveSettings({ title: $("sTitle").value.trim() || DEFAULT_SETTINGS.title, startHour, endHour }, "viewMsg");
+});
+
+// ---------------- パスワード変更 ----------------
+function checkNewPw(a, b, errId) {
+  if (a.length < 6) { $(errId).textContent = "新しいパスワードは6文字以上にしてください。"; return false; }
+  if (!/^[\x21-\x7e]+$/.test(a)) { $(errId).textContent = "パスワードは半角の英数字・記号だけにしてください。"; return false; }
+  if (a !== b) { $(errId).textContent = "確認用のパスワードが一致しません。"; return false; }
+  return true;
+}
+
+$("userPwBtn").addEventListener("click", async () => {
+  $("uErr").textContent = ""; $("uMsg").textContent = "";
+  const cur = $("uCur").value, n1 = $("uNew").value, n2 = $("uNew2").value;
+  if (!checkNewPw(n1, n2, "uErr")) return;
+  // 利用者アカウントで一時的にログインして変更（このページの中だけ）
+  const tmpApp = initializeApp(firebaseConfig, "pw-" + Date.now());
+  const tmpAuth = initializeAuth(tmpApp, { persistence: inMemoryPersistence });
+  try {
+    const cred = await signInWithEmailAndPassword(tmpAuth, USER_EMAIL, cur);
+    await updatePassword(cred.user, n1);
+    await signOut(tmpAuth);
+    ["uCur", "uNew", "uNew2"].forEach((id) => ($(id).value = ""));
+    $("uMsg").textContent = "利用者パスワードを変更しました。予約表を開くときは、新しいパスワードでログインしてください。";
+  } catch (err) {
+    $("uErr").textContent = errMsg(err).replace("IDまたは", "いまの");
+  }
+});
+
+$("adminPwBtn").addEventListener("click", async () => {
+  $("aErr").textContent = ""; $("aMsg").textContent = "";
+  const cur = $("aCur").value, n1 = $("aNew").value, n2 = $("aNew2").value;
+  if (!checkNewPw(n1, n2, "aErr")) return;
+  try {
+    await reauthenticateWithCredential(auth.currentUser, EmailAuthProvider.credential(ADMIN_EMAIL, cur));
+    await updatePassword(auth.currentUser, n1);
+    ["aCur", "aNew", "aNew2"].forEach((id) => ($(id).value = ""));
+    $("aMsg").textContent = "管理者パスワードを変更しました。";
+  } catch (err) {
+    $("aErr").textContent = errMsg(err).replace("IDまたは", "いまの");
+  }
+});
+
+// ---------------- 二重予約チェックの作り直し ----------------
+$("rebuildBtn").addEventListener("click", async () => {
+  if (!confirm("二重予約チェックの情報を作り直します。よろしいですか？\n（予約そのものは消えません）")) return;
+  $("rebuildBtn").disabled = true;
+  $("rebuildMsg").textContent = "作り直しています…";
+  try {
+    const [resSnap, lockSnap] = await Promise.all([getDocs(collection(db, "reservations")), getDocs(collection(db, "locks"))]);
+    const locks = {};
+    resSnap.forEach((d) => {
+      const r = d.data();
+      const k = `${r.itemId}_${r.date}`;
+      (locks[k] ||= {})[d.id] = [r.start, r.end];
+    });
+    const ops = [];
+    lockSnap.forEach((d) => { if (!locks[d.id]) ops.push((b) => b.delete(d.ref)); });
+    Object.entries(locks).forEach(([k, ranges]) => ops.push((b) => b.set(doc(db, "locks", k), { ranges })));
+    for (let i = 0; i < ops.length; i += 400) {
+      const batch = writeBatch(db);
+      ops.slice(i, i + 400).forEach((op) => op(batch));
+      await batch.commit();
+    }
+    $("rebuildMsg").textContent = `作り直しました（予約 ${resSnap.size} 件）。`;
+  } catch (err) {
+    $("rebuildMsg").textContent = "できませんでした：" + errMsg(err);
+  } finally {
+    $("rebuildBtn").disabled = false;
+  }
+});

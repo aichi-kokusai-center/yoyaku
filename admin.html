@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>予約表 管理画面</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="header">
+    <h1>予約表 管理画面</h1>
+    <a href="index.html">予約表へ戻る</a>
+    <button class="link hidden" id="logoutBtn">管理画面を終わる</button>
+  </div>
+
+  <!-- 管理画面ログイン -->
+  <div id="loginView">
+    <form class="login-box" id="loginForm">
+      <h2>管理画面ログイン</h2>
+      <label for="adminPw">管理者パスワード</label>
+      <input id="adminPw" type="password" autocomplete="current-password" required>
+      <button class="btn primary" type="submit">OK</button>
+      <div class="error" id="loginErr"></div>
+      <div class="note">※半角のみ。大文字・小文字は区別します。<br>
+        予約表にログインしていても、管理画面を使うにはこのパスワードが必要です。<br>
+        管理画面のページを閉じると、自動的にログアウトします。</div>
+    </form>
+  </div>
+
+  <div id="mainView" class="admin-main hidden">
+    <div class="ok-msg" id="initMsg"></div>
+
+    <!-- アイテム -->
+    <div class="card">
+      <h3>アイテム（相談室・備品）</h3>
+      <div class="tabs" id="itemTabs">
+        <button class="btn on" data-type="room">相談室</button>
+        <button class="btn" data-type="equip">備品</button>
+      </div>
+      <table class="admin-table">
+        <thead><tr><th style="width:90px">順番</th><th>アイテム名</th><th style="width:110px">種別</th><th style="width:70px"></th></tr></thead>
+        <tbody id="itemRows"></tbody>
+      </table>
+      <form class="form-line" id="addItemForm" style="margin-top:10px">
+        <b>追加：</b>
+        <select id="newItemType"><option value="room">相談室</option><option value="equip">備品</option></select>
+        <input type="text" id="newItemName" placeholder="例：【県・ジェトロ】ライブラリー（会議スペース）" style="flex:1;min-width:240px">
+        <button class="btn primary" type="submit">追加する</button>
+      </form>
+      <div class="note">名前や種別は、書きかえると自動で保存されます。▲▼で表示の順番を変えられます。</div>
+      <div class="error" id="itemErr"></div>
+    </div>
+
+    <!-- 色（団体） -->
+    <div class="card">
+      <h3>色（団体）</h3>
+      <table class="admin-table">
+        <thead><tr><th style="width:90px">順番</th><th>団体名</th><th style="width:80px">色</th><th style="width:70px"></th></tr></thead>
+        <tbody id="orgRows"></tbody>
+      </table>
+      <div class="form-line" style="margin-top:8px">
+        <button class="btn" id="addOrgBtn" type="button">＋ 団体を追加</button>
+        <button class="btn primary" id="saveOrgBtn" type="button">色の設定を保存</button>
+        <span class="ok-msg" id="orgMsg"></span>
+      </div>
+      <div class="note">※団体名を変えると、これまでの予約の色はその団体の色で表示されなくなります（新しい予約から反映）。</div>
+    </div>
+
+    <!-- 選択肢 -->
+    <div class="card">
+      <h3>業種・相談事項の選択肢</h3>
+      <div style="display:flex;gap:20px;flex-wrap:wrap">
+        <div><b>業種（大分類）</b><br><textarea id="industries" rows="7" style="width:260px"></textarea></div>
+        <div><b>相談事項</b><br><textarea id="topics" rows="7" style="width:260px"></textarea></div>
+      </div>
+      <div class="note">1行に1つずつ書きます。上から順に表示されます。</div>
+      <div class="form-line"><button class="btn primary" id="saveChoicesBtn" type="button">選択肢を保存</button><span class="ok-msg" id="choicesMsg"></span></div>
+    </div>
+
+    <!-- 表示設定 -->
+    <div class="card">
+      <h3>表示の設定</h3>
+      <div class="form-line"><label>予約表のタイトル</label><input type="text" id="sTitle" style="flex:1;min-width:240px"></div>
+      <div class="form-line"><label>タイムチャートの時間帯</label>
+        <select id="sStart"></select> 時 〜 <select id="sEnd"></select> 時</div>
+      <div class="form-line"><button class="btn primary" id="saveViewBtn" type="button">表示の設定を保存</button><span class="ok-msg" id="viewMsg"></span></div>
+    </div>
+
+    <!-- パスワード -->
+    <div class="card">
+      <h3>利用者パスワードの変更（みんなが使うパスワード）</h3>
+      <div class="form-line"><label>いまのパスワード</label><input type="password" id="uCur" autocomplete="off"></div>
+      <div class="form-line"><label>新しいパスワード</label><input type="password" id="uNew" autocomplete="new-password"></div>
+      <div class="form-line"><label>新しいパスワード（確認）</label><input type="password" id="uNew2" autocomplete="new-password"></div>
+      <div class="form-line"><button class="btn primary" id="userPwBtn" type="button">利用者パスワードを変更</button></div>
+      <div class="note">※変更すると、ほかのパソコンでは（1時間以内に）ログアウトされます。新しいパスワードを全員に伝えてください。6文字以上。</div>
+      <div class="error" id="uErr"></div><div class="ok-msg" id="uMsg"></div>
+    </div>
+
+    <div class="card">
+      <h3>管理者パスワードの変更</h3>
+      <div class="form-line"><label>いまの管理者パスワード</label><input type="password" id="aCur" autocomplete="off"></div>
+      <div class="form-line"><label>新しい管理者パスワード</label><input type="password" id="aNew" autocomplete="new-password"></div>
+      <div class="form-line"><label>新しい管理者パスワード（確認）</label><input type="password" id="aNew2" autocomplete="new-password"></div>
+      <div class="form-line"><button class="btn primary" id="adminPwBtn" type="button">管理者パスワードを変更</button></div>
+      <div class="error" id="aErr"></div><div class="ok-msg" id="aMsg"></div>
+    </div>
+
+    <!-- メンテナンス -->
+    <div class="card">
+      <h3>困ったとき</h3>
+      <div class="note" style="margin-bottom:8px">予約が無いのに「かさなっているため予約できません」と出るときは、このボタンを押してください。
+        二重予約チェック用の情報を、いまの予約から作り直します（予約そのものは消えません）。</div>
+      <button class="btn" id="rebuildBtn" type="button">二重予約チェックの情報を作り直す</button>
+      <span class="ok-msg" id="rebuildMsg"></span>
+    </div>
+  </div>
+
+  <script type="module" src="admin.js"></script>
+</body>
+</html>
