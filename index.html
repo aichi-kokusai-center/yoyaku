@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>あいち国際ビジネス支援センター 相談室・設備予約表</title>
-  <link rel="stylesheet" href="style.css?v=20261215e">
+  <link rel="stylesheet" href="style.css?v=20261216a">
 </head>
 <body>
   <div class="header">
@@ -61,6 +61,7 @@
         <span class="date-label" id="dateLabel"></span>
         <span class="spacer"></span>
         <button class="btn" id="printBtn" title="A4横で印刷します">🖨 印刷</button>
+        <button class="btn" id="csvBtn" title="期間を選んで、予約の一覧をCSV（Excelで開けるファイル）で保存します">CSV出力</button>
         <button class="btn primary" id="newBtn">＋ 新規予約</button>
       </div>
       <div class="print-head" id="printHead"></div>
@@ -74,6 +75,43 @@
       </div>
       <div class="chart-wrap" id="chartWrap"></div>
       <div class="keep-note">※予約は、利用日から1年（365日）を過ぎると自動で削除されます。</div>
+    </div>
+  </div>
+
+  <!-- CSV出力 -->
+  <div class="modal-bg hidden" id="csvModal">
+    <div class="modal csv-modal">
+      <h2>CSV出力</h2>
+      <table class="form-table">
+        <tr>
+          <th>期間</th>
+          <td>
+            <input type="date" id="csvFrom"> 〜 <input type="date" id="csvTo">
+            <div class="csv-quick">
+              <button type="button" class="btn small" data-csv-range="thisMonth">今月</button>
+              <button type="button" class="btn small" data-csv-range="lastMonth">先月</button>
+              <button type="button" class="btn small" data-csv-range="thisYear">今年度</button>
+              <button type="button" class="btn small" data-csv-range="lastYear">昨年度</button>
+            </div>
+          </td>
+        </tr>
+        <tr>
+          <th>対象</th>
+          <td>
+            <label class="check-line"><input type="radio" name="csvType" value="all" checked> すべて</label>
+            <label class="check-line"><input type="radio" name="csvType" value="room"> 相談室</label>
+            <label class="check-line"><input type="radio" name="csvType" value="equip"> ジェトロ</label>
+          </td>
+        </tr>
+      </table>
+      <div class="meta" style="margin-top:8px">Excelでそのまま開けるファイル（.csv）で保存します。1つのアイテム・1日ごとに1行になります。</div>
+      <div class="error" id="csvErr"></div>
+      <div class="buttons">
+        <button type="button" class="btn primary" id="csvRunBtn">CSVを保存</button>
+        <span class="ok-msg" id="csvMsg"></span>
+        <span class="spacer" style="flex:1"></span>
+        <button type="button" class="btn" id="csvCloseBtn">閉じる</button>
+      </div>
     </div>
   </div>
 
@@ -170,6 +208,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=20261215e"></script>
+  <script type="module" src="app.js?v=20261216a"></script>
 </body>
 </html>
