@@ -30,6 +30,7 @@ const state = {
   sidePicker: 0,       // 月を選ぶ画面を出しているときの年（0＝出していない）
   needScroll: true,    // 日表示で、最初の時間帯までスクロールするか
   printing: false,
+  isAdmin: false,      // 管理者のIDでログインしているか
 };
 
 // ---------------------------------------------------------------
@@ -51,6 +52,7 @@ onAuthStateChanged(auth, (user) => {
   $("loginView").classList.add("hidden");
   $("mainView").classList.remove("hidden");
   const isAdmin = user.email === ADMIN_ID + ID_DOMAIN;
+  state.isAdmin = isAdmin;
   $("who").textContent = isAdmin ? "（管理者でログイン中）" : "";
   ["who", "logoutBtn", "adminLink"].forEach((id) => $(id).classList.remove("hidden"));
   startListeners();
@@ -89,15 +91,22 @@ const KEEP_DAYS = 365;
 
 async function purgeOldReservations() {
   const today = ymd(new Date());
-  if (localStorage.getItem("yoyaku.purged") === today) return;
+  // 「管理者のみ」のアイテムの予約は、管理者でログインしたときだけ削除します
+  const doneKey = state.isAdmin ? "yoyaku.purgedAdmin" : "yoyaku.purged";
+  if (localStorage.getItem(doneKey) === today) return;
   const cutoff = ymd(addDays(new Date(), -KEEP_DAYS));   // この日付より前の予約を削除
   try {
     const snap = await getDocs(query(collection(db, "reservations"), where("date", "<", cutoff)));
+    const adminOnly = new Set();
+    if (!state.isAdmin) (await getDocs(collection(db, "items"))).docs.forEach((d) => { if (d.data().adminOnly) adminOnly.add(d.id); });
     const refs = [];
     const lockIds = new Set();
+    let count = 0;
     snap.docs.forEach((d) => {
-      refs.push(d.ref);
       const r = d.data();
+      if (adminOnly.has(r.itemId)) return;
+      count++;
+      refs.push(d.ref);
       if (r.itemId && r.date) lockIds.add(r.itemId + "_" + r.date);
     });
     lockIds.forEach((id) => refs.push(doc(db, "locks", id)));
@@ -106,8 +115,8 @@ async function purgeOldReservations() {
       refs.slice(i, i + 400).forEach((ref) => batch.delete(ref));
       await batch.commit();
     }
-    localStorage.setItem("yoyaku.purged", today);
-    if (snap.size) console.info(`1年を過ぎた予約を ${snap.size} 件削除しました（${cutoff} より前）。`);
+    localStorage.setItem(doneKey, today);
+    if (count) console.info(`1年を過ぎた予約を ${count} 件削除しました（${cutoff} より前）。`);
   } catch (err) {
     console.warn("古い予約の自動削除に失敗しました（次回また試します）", err);
   }
@@ -208,6 +217,13 @@ function changed() {
 //  表示
 // ---------------------------------------------------------------
 const itemById = (id) => state.items.find((i) => i.id === id);
+// 「管理者のみ」のアイテムで、いまのログインでは予約・変更・削除ができないか
+const locked = (itemId) => !state.isAdmin && !!itemById(itemId)?.adminOnly;
+const LOCK_TITLE = "管理者のみ予約できます（管理者のIDでログインすると予約・変更・削除できます）";
+const lockMark = (it) => (it.adminOnly ? `<span class="lock-mark" title="${LOCK_TITLE}">🔒</span>` : "");
+function lockedAlert(itemId) {
+  alert(`「${itemById(itemId)?.name || ""}」は、管理者のみ予約できます。\n予約・変更・削除をするときは、管理者のIDでログインしてください。`);
+}
 function visibleItems() {
   const order = { room: 0, equip: 1 };
   if (state.type === "all") return [...state.items].sort((a, b) => (order[a.type] ?? 2) - (order[b.type] ?? 2));
@@ -553,9 +569,9 @@ function renderDay(items, fromH = 0, toH = 24, W = calcHourW()) {
 
   for (const it of items) {
     const list = state.reservations.filter((r) => r.itemId === it.id && r.date === state.date).sort((a, b) => a.start - b.start);
-    const label = "";
+    const label = lockMark(it);
     html += `<tr><th class="item-head" style="width:${IW}px;min-width:${IW}px;max-width:${IW}px">${label}${esc(it.name)}</th><td class="lane-cell" style="${laneBg}">`;
-    html += `<div class="lane" data-item="${esc(it.id)}" style="width:${width}px;${laneBg}">${nowLine}`;
+    html += `<div class="lane${locked(it.id) ? " locked" : ""}" data-item="${esc(it.id)}" style="width:${width}px;${laneBg}">${nowLine}`;
     for (const r of list) {
       const s = Math.min(Math.max(r.start, base), toH * 60);
       const e = Math.min(Math.max(r.end, base), toH * 60);
@@ -583,11 +599,11 @@ function renderWeek(items, days) {
   }
   html += `</tr></thead><tbody>`;
   for (const it of items) {
-    const label = "";
+    const label = lockMark(it);
     html += `<tr><th class="item-head">${label}${esc(it.name)}</th>`;
     for (const d of days) {
       const list = state.reservations.filter((r) => r.itemId === it.id && r.date === d).sort((a, b) => a.start - b.start);
-      html += `<td class="week-cell${d === today ? " today-col" : ""}" data-item="${esc(it.id)}" data-day="${d}">`;
+      html += `<td class="week-cell${d === today ? " today-col" : ""}${locked(it.id) ? " locked" : ""}" data-item="${esc(it.id)}" data-day="${d}">`;
       for (const r of list) {
         const st = styleOf(r);
         html += `<span class="chip${st ? "" : " nocolor"}" data-id="${esc(r.id)}" title="${esc(tooltip(r))}" style="${st}">`
@@ -620,12 +636,16 @@ $("chartWrap").addEventListener("click", (e) => {
   const lane = e.target.closest(".lane");
   if (lane) {
     if (Date.now() - laneDrag.doneAt < 600) return; // ドラッグで開いた直後のクリックは無視
+    if (locked(lane.dataset.item)) return lockedAlert(lane.dataset.item);
     const m = slotAt(lane, e.clientX);
     openForm({ dates: [state.date], itemIds: [lane.dataset.item], start: m, end: Math.min(m + 60, 24 * 60) });
     return;
   }
   const cell = e.target.closest(".week-cell");
-  if (cell) openForm({ dates: [cell.dataset.day], itemIds: [cell.dataset.item] });
+  if (cell) {
+    if (locked(cell.dataset.item)) return lockedAlert(cell.dataset.item);
+    openForm({ dates: [cell.dataset.day], itemIds: [cell.dataset.item] });
+  }
 });
 
 // --- 日表示：時間帯をドラッグして選ぶ（りざぶ郎と同じ操作） ---
@@ -652,7 +672,7 @@ $("chartWrap").addEventListener("pointerdown", (e) => {
   // タッチ操作は画面のスクロールを優先（タップで予約フォームを開く）
   if (e.pointerType === "touch" || e.button !== 0) return;
   const lane = e.target.closest(".lane");
-  if (!lane || e.target.closest(".bar")) return;
+  if (!lane || e.target.closest(".bar") || locked(lane.dataset.item)) return;
   e.preventDefault();
   lane.setPointerCapture(e.pointerId);
   laneDrag.lane = lane;
@@ -748,6 +768,10 @@ async function openDetail(r) {
   $("detailMeta").textContent = `登録：${r.createdAt?.toDate ? r.createdAt.toDate().toLocaleString("ja-JP") : "-"}`
     + (r.updatedAt?.toDate ? `　最終変更：${r.updatedAt.toDate().toLocaleString("ja-JP")}` : "");
   $("detailErr").textContent = "";
+  const lk = locked(r.itemId);
+  $("detailLockNote").classList.toggle("hidden", !lk);
+  $("detailEditBtn").classList.toggle("hidden", lk);
+  $("detailDelBtn").classList.toggle("hidden", lk);
   $("detailGroupWrap").classList.add("hidden");
   $("detailGroupDel").checked = false;
   $("detailModal").classList.remove("hidden");
@@ -758,8 +782,9 @@ async function openDetail(r) {
   if (r.groupId) {
     try {
       const snap = await getDocs(query(collection(db, "reservations"), where("groupId", "==", r.groupId)));
-      if (detail.r !== r) return;
-      detail.others = snap.docs.filter((d) => d.id !== r.id).map((d) => ({ id: d.id, ...d.data() }));
+      if (detail.r !== r || lk) return;
+      // 「管理者のみ」のアイテムの予約は、まとめて削除の対象から外す
+      detail.others = snap.docs.filter((d) => d.id !== r.id).map((d) => ({ id: d.id, ...d.data() })).filter((x) => !locked(x.itemId));
       if (detail.others.length) {
         $("detailGroupLabel").textContent = `同時に登録したほかの予約（${detail.others.length}件）もまとめて削除`;
         $("detailGroupWrap").classList.remove("hidden");
@@ -905,6 +930,8 @@ function fillSelect(sel, list, value) {
 }
 
 async function openForm({ edit = null, dates = [], itemIds = [], start = null, end = null }) {
+  if (edit && locked(edit.itemId)) return lockedAlert(edit.itemId);
+  itemIds = itemIds.filter((id) => !locked(id));
   form.mode = edit ? "edit" : "new";
   form.edit = edit;
   form.groupOthers = [];
@@ -955,7 +982,7 @@ async function openForm({ edit = null, dates = [], itemIds = [], start = null, e
     try {
       const snap = await getDocs(query(collection(db, "reservations"), where("groupId", "==", edit.groupId)));
       if (form.edit !== edit) return;
-      form.groupOthers = snap.docs.filter((d) => d.id !== edit.id).map((d) => ({ id: d.id, ...d.data() }));
+      form.groupOthers = snap.docs.filter((d) => d.id !== edit.id).map((d) => ({ id: d.id, ...d.data() })).filter((x) => !locked(x.itemId));
       if (form.groupOthers.length) {
         $("groupDelLabel").textContent = `同時に登録したほかの予約（${form.groupOthers.length}件）もまとめて削除`;
         $("groupDelWrap").classList.remove("hidden");
@@ -1045,7 +1072,9 @@ function renderItemPanel() {
     if (!list.length) continue;
     h += `<div style="margin-bottom:6px"><b>${TYPE_LABEL[type]}</b>`;
     for (const it of list) {
-      h += `<label><input type="${inputType}" name="pickItem" value="${esc(it.id)}"${form.itemIds.has(it.id) ? " checked" : ""}> ${esc(it.name)}</label>`;
+      const lk = locked(it.id);
+      h += `<label${lk ? ` class="disabled" title="${LOCK_TITLE}"` : ""}><input type="${inputType}" name="pickItem" value="${esc(it.id)}"`
+        + `${form.itemIds.has(it.id) ? " checked" : ""}${lk ? " disabled" : ""}> ${lockMark(it)}${esc(it.name)}${lk ? "（管理者のみ）" : ""}</label>`;
     }
     h += `</div>`;
   }
@@ -1096,6 +1125,8 @@ $("resForm").addEventListener("submit", async (e) => {
   if (start == null || end == null) return err("時刻は「09:00」のように、半角数字・24時間表記で入力してください。");
   if (start >= end) return err("終了時刻は、開始時刻より後にしてください。");
   if (!itemIds.length) return err("対象アイテムを選んでください。");
+  const lockedIds = itemIds.filter(locked);
+  if (lockedIds.length) return err(`「${itemById(lockedIds[0])?.name}」は、管理者のみ予約できます。`);
   if (!form.org) return err("色（団体）を選んでください。");
   const req = state.settings.required;
   const vals = { text: $("fText").value.trim(), name, industry: $("fIndustry").value, topic: $("fTopic").value, note: $("fNote").value.trim() };

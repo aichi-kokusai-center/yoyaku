@@ -184,10 +184,10 @@ $("itemTabs").addEventListener("click", (e) => {
 // アイテムは「下書き」(itemsDraft) を画面で編集し、「アイテムの設定を保存」で確定する
 let itemsDraft = [];
 let newSeq = 0;
-const itemKey = (list) => JSON.stringify(list.map((i) => [i.id, String(i.name).trim(), i.type || "room"]));
+const itemKey = (list) => JSON.stringify(list.map((i) => [i.id, String(i.name).trim(), i.type || "room", !!i.adminOnly]));
 function itemsDirty() { return itemKey(itemsDraft) !== itemKey(items); }
 function resetItems() {
-  itemsDraft = items.map((i) => ({ id: i.id, name: i.name, type: i.type || "room" }));
+  itemsDraft = items.map((i) => ({ id: i.id, name: i.name, type: i.type || "room", adminOnly: !!i.adminOnly }));
   renderItems();
 }
 
@@ -199,7 +199,7 @@ function renderItems() {
   if ($("itemRows").isDragging?.()) return;
   const list = tabItems();
   if (!list.length) {
-    $("itemRows").innerHTML = `<tr><td colspan="4" style="text-align:center;color:#777;padding:14px">まだ登録されていません。下の欄から追加してください。</td></tr>`;
+    $("itemRows").innerHTML = `<tr><td colspan="5" style="text-align:center;color:#777;padding:14px">まだ登録されていません。下の欄から追加してください。</td></tr>`;
     return;
   }
   $("itemRows").innerHTML = list.map((it) => `
@@ -210,6 +210,7 @@ function renderItems() {
         <option value="room"${it.type === "room" ? " selected" : ""}>相談室</option>
         <option value="equip"${it.type === "equip" ? " selected" : ""}>ジェトロ</option>
       </select></td>
+      <td class="center"><label class="admin-only-check" title="チェックすると、管理者のIDでログインした人だけが予約・変更・削除できます"><input type="checkbox" data-field="adminOnly"${it.adminOnly ? " checked" : ""}> 管理者のみ</label></td>
       <td><button class="btn small danger" data-act="del">削除</button></td>
     </tr>`).join("");
 }
@@ -221,6 +222,7 @@ $("itemRows").addEventListener("input", (e) => {
 });
 $("itemRows").addEventListener("change", (e) => {
   const tr = e.target.closest("tr");
+  if (tr && e.target.dataset.field === "adminOnly") { draftItem(tr.dataset.id).adminOnly = e.target.checked; return; }
   if (!tr || e.target.dataset.field !== "type") return;
   // 種別を変えたアイテムは、移った先の一覧のいちばん下へ
   const it = draftItem(tr.dataset.id);
@@ -278,11 +280,16 @@ async function saveItems() {
     const batch = writeBatch(db);
     const keep = new Set(itemsDraft.map((i) => i.id));
     items.forEach((i) => { if (!keep.has(i.id)) batch.delete(doc(db, "items", i.id)); });
+    const adminOnlyItems = [];
     itemsDraft.forEach((i, n) => {
-      const data = { name: String(i.name).trim(), type: i.type, order: (n + 1) * 10 };
-      if (i.id.startsWith("new-")) batch.set(doc(collection(db, "items")), data);
-      else batch.update(doc(db, "items", i.id), data);
+      const data = { name: String(i.name).trim(), type: i.type, order: (n + 1) * 10, adminOnly: !!i.adminOnly };
+      const ref = i.id.startsWith("new-") ? doc(collection(db, "items")) : doc(db, "items", i.id);
+      if (i.adminOnly) adminOnlyItems.push(ref.id);
+      if (i.id.startsWith("new-")) batch.set(ref, data);
+      else batch.update(ref, data);
     });
+    // 「管理者のみ」のアイテムの一覧（Firebase のルールで、利用者IDの予約を止めるのに使います）
+    batch.set(doc(db, "settings", "main"), { adminOnlyItems }, { merge: true });
     await track(batch.commit());
     resetItems();
     flash("itemMsg", "保存しました。");
