@@ -19,6 +19,8 @@ let hourW = 64;      // 日表示の1時間の横幅（画面の広さに合わ�
 const state = {
   type: localStorage.getItem("yoyaku.tab") || "all",
   mode: localStorage.getItem("yoyaku.mode") || "day",
+  view: localStorage.getItem("yoyaku.view") || "list",   // 一覧／アイテム別／カレンダー
+  viewItem: localStorage.getItem("yoyaku.viewItem") || "", // アイテム別・カレンダーで表示するアイテム
   date: ymd(new Date()),
   settings: normalizeSettings(null),
   items: [],
@@ -156,8 +158,20 @@ function showLoadError(err) {
   $("chartWrap").innerHTML = `<div class="empty-msg error">データを読み込めませんでした：${esc(errMsg(err))}</div>`;
 }
 
-// 表示している期間（日表示なら1日、週表示なら7日）
+// 表示している期間（日表示なら1日、週表示なら7日、アイテム別は選んだ日から14日、カレンダーは1か月）
+const ITEM_DAYS = 14;
 function viewRange() {
+  if (state.view === "item") {
+    const d0 = parseYmd(state.date);
+    const days = [...Array(ITEM_DAYS)].map((_, i) => ymd(addDays(d0, i)));
+    return { from: days[0], to: days[days.length - 1], days };
+  }
+  if (state.view === "cal") {
+    const d0 = parseYmd(state.date);
+    const last = new Date(d0.getFullYear(), d0.getMonth() + 1, 0).getDate();
+    const days = [...Array(last)].map((_, i) => ymd(new Date(d0.getFullYear(), d0.getMonth(), i + 1)));
+    return { from: days[0], to: days[days.length - 1], days };
+  }
   if (state.mode === "day") return { from: state.date, to: state.date, days: [state.date] };
   const d = parseYmd(state.date);
   const monday = addDays(d, -((d.getDay() + 6) % 7));
@@ -182,6 +196,23 @@ function subscribeReservations() {
 // ---------------------------------------------------------------
 //  操作バー
 // ---------------------------------------------------------------
+$("viewTabs").addEventListener("click", (e) => {
+  const v = e.target.closest("button")?.dataset.view;
+  if (!v || v === state.view) return;
+  state.view = v;
+  state.needScroll = true;
+  localStorage.setItem("yoyaku.view", v);
+  changed();
+});
+$("itemSel").addEventListener("change", (e) => {
+  state.viewItem = e.target.value;
+  localStorage.setItem("yoyaku.viewItem", state.viewItem);
+  render();
+});
+$("calFont").addEventListener("change", (e) => {
+  localStorage.setItem("yoyaku.calFont", e.target.value);
+  render();
+});
 $("typeTabs").addEventListener("click", (e) => {
   const t = e.target.closest("button")?.dataset.type;
   if (!t) return;
@@ -200,10 +231,19 @@ $("modeTabs").addEventListener("click", (e) => {
 $("prevBtn").addEventListener("click", () => move(-1));
 $("nextBtn").addEventListener("click", () => move(1));
 $("todayBtn").addEventListener("click", () => { state.date = ymd(new Date()); changed(); });
-$("newBtn").addEventListener("click", () => openForm({ dates: [state.date] }));
+$("newBtn").addEventListener("click", () => {
+  const it = state.view !== "list" ? currentItem() : null;
+  openForm({ dates: [state.date], itemIds: it && !locked(it.id) ? [it.id] : [] });
+});
 
 function move(dir) {
-  state.date = ymd(addDays(parseYmd(state.date), dir * (state.mode === "day" ? 1 : 7)));
+  if (state.view === "cal") {
+    const d = parseYmd(state.date);
+    state.date = ymd(new Date(d.getFullYear(), d.getMonth() + dir, 1));
+  } else {
+    const step = state.view === "item" ? ITEM_DAYS : state.mode === "day" ? 1 : 7;
+    state.date = ymd(addDays(parseYmd(state.date), dir * step));
+  }
   changed();
 }
 function changed() {
@@ -223,6 +263,23 @@ const LOCK_TITLE = "管理者のみ予約できます（管理者のIDでログ�
 const lockMark = (it) => (it.adminOnly ? `<span class="lock-mark" title="${LOCK_TITLE}">🔒</span>` : "");
 function lockedAlert(itemId) {
   alert(`「${itemById(itemId)?.name || ""}」は、管理者のみ予約できます。\n予約・変更・削除をするときは、管理者のIDでログインしてください。`);
+}
+// アイテム別・カレンダーで表示しているアイテム（選んでいなければ先頭）
+function currentItem() {
+  return itemById(state.viewItem) || sortedItems()[0] || null;
+}
+function sortedItems() {
+  const order = { room: 0, equip: 1 };
+  return [...state.items].sort((a, b) => (order[a.type] ?? 2) - (order[b.type] ?? 2));
+}
+function renderItemSel() {
+  const cur = currentItem();
+  const groups = [["room", TYPE_LABEL.room || "相談室"], ["equip", TYPE_LABEL.equip || "ジェトロ"]];
+  $("itemSel").innerHTML = groups.map(([t, label]) => {
+    const list = state.items.filter((i) => (i.type || "room") === t);
+    return list.length ? `<optgroup label="${esc(label)}">` + list.map((i) =>
+      `<option value="${esc(i.id)}"${cur && cur.id === i.id ? " selected" : ""}>${i.adminOnly ? "🔒" : ""}${esc(i.name)}</option>`).join("") + `</optgroup>` : "";
+  }).join("");
 }
 function visibleItems() {
   const order = { room: 0, equip: 1 };
@@ -255,48 +312,72 @@ function render() {
   if ($("mainView").classList.contains("hidden")) return;
   document.querySelectorAll("#typeTabs .btn").forEach((b) => b.classList.toggle("on", b.dataset.type === state.type));
   document.querySelectorAll("#modeTabs .btn").forEach((b) => b.classList.toggle("on", b.dataset.mode === state.mode));
+  document.querySelectorAll("#viewTabs button").forEach((b) => b.classList.toggle("on", b.dataset.view === state.view));
+  const view = state.view;
+  const isList = view === "list";
+  ["typeTabs", "modeTabs"].forEach((id) => $(id).classList.toggle("hidden", !isList));
+  $("itemSel").classList.toggle("hidden", isList);
+  $("sizeCtl").classList.toggle("hidden", view === "cal");
+  $("fontCtl").classList.toggle("hidden", view !== "cal");
   const { days } = viewRange();
-  $("dateLabel").textContent = state.mode === "day" ? jpDate(state.date) : `${shortDate(days[0])} 〜 ${shortDate(days[6])}`;
-  $("prevBtn").textContent = state.mode === "day" ? "◀ 前日" : "◀ 前週";
-  $("nextBtn").textContent = state.mode === "day" ? "翌日 ▶" : "翌週 ▶";
-  $("todayBtn").textContent = state.mode === "day" ? "今日" : "今週";
+  const dayLike = isList && state.mode === "day";
+  const cm = parseYmd(state.date);
+  $("dateLabel").textContent = view === "cal" ? `${cm.getFullYear()}年${cm.getMonth() + 1}月`
+    : dayLike ? jpDate(state.date) : `${shortDate(days[0])} 〜 ${shortDate(days[days.length - 1])}`;
+  const nav = view === "cal" ? ["◀ 前月", "今月", "次月 ▶"] : view === "item" ? ["◀ 前頁", "今日", "次頁 ▶"]
+    : dayLike ? ["◀ 前日", "今日", "翌日 ▶"] : ["◀ 前週", "今週", "翌週 ▶"];
+  [$("prevBtn").textContent, $("todayBtn").textContent, $("nextBtn").textContent] = nav;
   renderSideCal();
+  if (!isList) renderItemSel();
 
   $("legend").innerHTML = state.settings.orgs
     .map((o) => `<span><i class="swatch" style="background:${esc(o.color)}"></i>${esc(o.name)}</span>`).join("")
     + `<span style="color:#666">${matchMedia("(pointer: coarse)").matches
       ? "※空いている所をタップすると、予約を登録できます。予約をタップすると、詳細の確認・変更・削除ができます。"
-      : state.mode === "day"
+      : view === "cal"
+      ? "※日付を押すと、その日の一覧を表示します。空いている所をクリックすると予約を登録できます。予約をクリックすると、詳細の確認・変更・削除ができます。"
+      : dayLike || view === "item"
       ? "※空いている時間帯をドラッグ（またはクリック）すると、予約を登録できます。予約をクリックすると、詳細の確認・変更・削除ができます。"
       : "※空いている欄をクリックすると、予約を登録できます。予約をクリックすると、詳細の確認・変更・削除ができます。"}</span>`;
 
-  const items = visibleItems();
+  const items = isList ? visibleItems() : state.items;
   if (!items.length) {
     $("chartWrap").innerHTML = `<div class="empty-msg">${state.items.length
       ? "この種類のアイテムは、まだ登録されていません。"
       : "アイテムがまだ登録されていません。<br>右上の「管理画面」から追加してください。"}</div>`;
     return;
   }
+  // 行の並び：一覧の日表示＝アイテムごと、アイテム別＝日付ごと
+  const it = currentItem();
+  const rows = view === "item"
+    ? days.map((d) => ({ it, date: d }))
+    : items.map((x) => ({ it: x, date: state.date }));
+  const head = view === "item" ? `${lockMark(it)}${esc(it.name)}` : "アイテム";
+  const timeChart = dayLike || view === "item";
   if (state.printing) {
     // 印刷：設定の時間帯だけを、A4横に収まる幅で
     const { startHour, endHour } = state.settings;
     const W = Math.floor((PRINT_W - itemW()) / Math.max(1, endHour - startHour));
-    $("chartWrap").innerHTML = state.mode === "day" ? renderDay(items, startHour, endHour, W) : renderWeek(items, days);
+    $("chartWrap").innerHTML = view === "cal" ? renderMonth(it, days) : timeChart ? renderDay(rows, head, startHour, endHour, W) : renderWeek(items, days);
     return;
   }
   const wrap = $("chartWrap");
   const prevW = hourW;
   const keepLeft = wrap.scrollLeft;
   wrap.style.setProperty("--row-h", rowH() + "px");
+  wrap.style.setProperty("--cal-font", calFont() + "px");
   wrap.classList.toggle("compact", rowH() < 34);
-  wrap.innerHTML = state.mode === "day" ? renderDay(items) : renderWeek(items, days);
+  wrap.innerHTML = view === "cal" ? renderMonth(it, days) : timeChart ? renderDay(rows, head) : renderWeek(items, days);
   $("rowHRange").value = rowH();
   $("hourWRange").value = hourW;
-  $("hourWRange").disabled = state.mode !== "day";
-  if (state.mode === "day") {
+  $("hourWRange").disabled = !timeChart;
+  $("calFont").value = String(calFont());
+  if (timeChart) {
     // 最初は、よく使う時間帯（管理画面で設定、初期値 8時〜20時）が見えるように
     wrap.scrollLeft = state.needScroll ? Math.max(0, state.settings.startHour * hourW - 14) : keepLeft * (hourW / prevW);
     state.needScroll = false;
+  } else if (view === "cal") {
+    wrap.scrollLeft = 0;
   }
 }
 
@@ -437,7 +518,8 @@ window.addEventListener("resize", () => {
 const PRINT_W = 1040; // A4横の印刷範囲のおよその幅（ピクセル）
 window.addEventListener("beforeprint", () => {
   state.printing = true;
-  $("printHead").textContent = `${state.settings.title}　${$("dateLabel").textContent}`;
+  const it = state.view !== "list" ? currentItem() : null;
+  $("printHead").textContent = `${state.settings.title}　${it ? it.name + "　" : ""}${$("dateLabel").textContent}`;
   render();
 });
 window.addEventListener("afterprint", () => {
@@ -655,12 +737,15 @@ function calcHourW() {
   return Math.max(44, Math.min(110, Math.floor(avail / Math.max(1, endHour - startHour))));
 }
 
+// 横型タイムチャート。rows は [{ it: アイテム, date: 日付 }]。
+// 一覧（日表示）はアイテムごとの行、アイテム別は日付ごとの行になります。
 // fromH〜toH 時を表示（ふだんは0〜24時。印刷のときは設定の時間帯だけ）
-function renderDay(items, fromH = 0, toH = 24, W = calcHourW()) {
+function renderDay(rows, headLabel, fromH = 0, toH = 24, W = calcHourW()) {
   hourW = W;
   const IW = itemW();
   const base = fromH * 60, width = (toH - fromH) * W;
-  const isToday = state.date === ymd(new Date());
+  const today = ymd(new Date());
+  const byDate = state.view === "item";
 
   // 時刻の目盛り（数字が線の真上に来るように）
   let axis = "";
@@ -668,20 +753,28 @@ function renderDay(items, fromH = 0, toH = 24, W = calcHourW()) {
     const cls = h === fromH ? "first" : h === toH ? "last" : "";
     axis += `<span class="tick-label ${cls}" style="left:${(h - fromH) * W}px">${h}</span>`;
   }
-  let html = `<table class="chart day-chart"><thead><tr><th class="item-head" style="width:${IW}px;min-width:${IW}px;max-width:${IW}px">アイテム</th>`
+  let html = `<table class="chart day-chart"><thead><tr><th class="item-head" style="width:${IW}px;min-width:${IW}px;max-width:${IW}px">${headLabel}</th>`
     + `<th class="axis-head"><div class="axis" style="width:${width}px;background-size:${W}px 6px">${axis}</div></th></tr></thead><tbody>`;
-  const laneBg = `background-image:linear-gradient(90deg, #a99fc8 1px, transparent 1px), linear-gradient(90deg, #e6e1f1 1px, transparent 1px);`
-    + `background-size:${W}px 100%, ${W / 2}px 100%;${isToday ? "background-color:#fffbe6;" : ""}`;
   const now = new Date();
   const nowMin = now.getHours() * 60 + now.getMinutes();
-  const nowLine = isToday && nowMin >= base && nowMin <= toH * 60
-    ? `<div class="now-line" style="left:${((nowMin - base) / 60) * W}px" title="現在時刻"></div>` : "";
 
-  for (const it of items) {
-    const list = state.reservations.filter((r) => r.itemId === it.id && r.date === state.date).sort((a, b) => a.start - b.start);
-    const label = lockMark(it);
-    html += `<tr><th class="item-head" style="width:${IW}px;min-width:${IW}px;max-width:${IW}px">${label}${esc(it.name)}</th><td class="lane-cell" style="${laneBg}">`;
-    html += `<div class="lane${locked(it.id) ? " locked" : ""}" data-item="${esc(it.id)}" style="width:${width}px;${laneBg}">${nowLine}`;
+  for (const { it, date } of rows) {
+    const isToday = date === today;
+    // アイテム別：土曜は青、日曜・祝日は赤の背景
+    const wd = weekday(date);
+    const hol = byDate ? holidayName(parseYmd(date)) : "";
+    const dayCls = !byDate ? "" : wd === 0 || hol ? "sun-row" : wd === 6 ? "sat-row" : "";
+    const bgColor = isToday ? "#fffbe6" : dayCls === "sun-row" ? "#fde4e4" : dayCls === "sat-row" ? "#e3e8fb" : "";
+    const laneBg = `background-image:linear-gradient(90deg, #a99fc8 1px, transparent 1px), linear-gradient(90deg, #e6e1f1 1px, transparent 1px);`
+      + `background-size:${W}px 100%, ${W / 2}px 100%;${bgColor ? `background-color:${bgColor};` : ""}`;
+    const nowLine = isToday && nowMin >= base && nowMin <= toH * 60
+      ? `<div class="now-line" style="left:${((nowMin - base) / 60) * W}px" title="現在時刻"></div>` : "";
+    const list = state.reservations.filter((r) => r.itemId === it.id && r.date === date).sort((a, b) => a.start - b.start);
+    const label = byDate
+      ? `<span class="day-link" data-day="${date}" title="${hol ? hol + "　" : ""}この日の一覧へ">${shortDate(date)}</span>${hol ? `<span class="hol-name">${esc(hol)}</span>` : ""}`
+      : lockMark(it) + esc(it.name);
+    html += `<tr class="${dayCls}"><th class="item-head" style="width:${IW}px;min-width:${IW}px;max-width:${IW}px">${label}</th><td class="lane-cell" style="${laneBg}">`;
+    html += `<div class="lane${locked(it.id) ? " locked" : ""}" data-item="${esc(it.id)}" data-date="${date}" style="width:${width}px;${laneBg}">${nowLine}`;
     for (const r of list) {
       const s = Math.min(Math.max(r.start, base), toH * 60);
       const e = Math.min(Math.max(r.end, base), toH * 60);
@@ -726,9 +819,44 @@ function renderWeek(items, days) {
   return html + `</tbody></table>`;
 }
 
+// カレンダー（1か月）。各日に「時刻 予約者｜テキスト」を並べます
+const CAL_FONT_DEFAULT = 13;
+function calFont() {
+  return Number(localStorage.getItem("yoyaku.calFont")) || CAL_FONT_DEFAULT;
+}
+function renderMonth(it, days) {
+  const today = ymd(new Date());
+  const first = parseYmd(days[0]);
+  const lock = locked(it.id);
+  let html = `<table class="month-cal"><thead><tr>`
+    + ["日", "月", "火", "水", "木", "金", "土"].map((w, i) => `<th class="${i === 0 ? "sun" : i === 6 ? "sat" : ""}">${w}</th>`).join("")
+    + `</tr></thead><tbody><tr>`;
+  for (let i = 0; i < first.getDay(); i++) html += `<td class="blank"></td>`;
+  days.forEach((d, i) => {
+    const wd = (first.getDay() + i) % 7;
+    if (wd === 0 && i > 0) html += `</tr><tr>`;
+    const hol = holidayName(parseYmd(d));
+    const cls = ["mday", wd === 0 || hol ? "sun" : wd === 6 ? "sat" : "", d === today ? "today" : "", lock ? "locked" : ""].join(" ");
+    const list = state.reservations.filter((r) => r.itemId === it.id && r.date === d).sort((a, b) => a.start - b.start);
+    html += `<td class="${cls}" data-item="${esc(it.id)}" data-day="${d}">`
+      + `<div class="mday-head"><span class="day-link" data-day="${d}" title="${hol ? hol + "　" : ""}この日の一覧へ">${parseYmd(d).getDate()}</span>`
+      + `${hol ? `<span class="hol-name">${esc(hol)}</span>` : ""}</div>`;
+    for (const r of list) {
+      const c = colorOf(r);
+      html += `<div class="cal-entry" data-id="${esc(r.id)}" title="${esc(tooltip(r))}">`
+        + `<i class="swatch${c ? "" : " none"}" style="${c ? `background:${esc(c)}` : ""}"></i>`
+        + `<span class="cal-time">${hm(r.start)}</span> ${esc(r.name)}<span class="cal-text">${r.name && r.text ? "｜" : ""}${esc(r.text || "")}</span></div>`;
+    }
+    html += `</td>`;
+  });
+  const tail = (7 - ((first.getDay() + days.length) % 7)) % 7;
+  for (let i = 0; i < tail; i++) html += `<td class="blank"></td>`;
+  return html + `</tr></tbody></table>`;
+}
+
 // 表をクリックしたとき
 $("chartWrap").addEventListener("click", (e) => {
-  const bar = e.target.closest(".bar, .chip");
+  const bar = e.target.closest(".bar, .chip, .cal-entry");
   if (bar) {
     const r = state.reservations.find((x) => x.id === bar.dataset.id);
     if (r) openDetail(r);
@@ -738,8 +866,10 @@ $("chartWrap").addEventListener("click", (e) => {
   if (dayLink) {
     state.date = dayLink.dataset.day;
     state.mode = "day";
+    state.view = "list";
     state.needScroll = true;
     localStorage.setItem("yoyaku.mode", "day");
+    localStorage.setItem("yoyaku.view", "list");
     changed();
     return;
   }
@@ -748,10 +878,10 @@ $("chartWrap").addEventListener("click", (e) => {
     if (Date.now() - laneDrag.doneAt < 600) return; // ドラッグで開いた直後のクリックは無視
     if (locked(lane.dataset.item)) return lockedAlert(lane.dataset.item);
     const m = slotAt(lane, e.clientX);
-    openForm({ dates: [state.date], itemIds: [lane.dataset.item], start: m, end: Math.min(m + 60, 24 * 60) });
+    openForm({ dates: [lane.dataset.date], itemIds: [lane.dataset.item], start: m, end: Math.min(m + 60, 24 * 60) });
     return;
   }
-  const cell = e.target.closest(".week-cell");
+  const cell = e.target.closest(".week-cell, .mday");
   if (cell) {
     if (locked(cell.dataset.item)) return lockedAlert(cell.dataset.item);
     openForm({ dates: [cell.dataset.day], itemIds: [cell.dataset.item] });
@@ -807,7 +937,7 @@ function finishLaneDrag(e, cancel) {
   laneDrag.lane = null;
   if (cancel || !moved || !lane.isConnected) { laneDrag.box.remove(); return; } // 動かさなかったときは、ふつうのクリックとして扱う
   laneDrag.doneAt = Date.now();
-  openForm({ dates: [state.date], itemIds: [lane.dataset.item], start: r.start, end: r.end });
+  openForm({ dates: [lane.dataset.date], itemIds: [lane.dataset.item], start: r.start, end: r.end });
   // 選んだ範囲の色は、フォームを閉じるまで残す
 }
 $("chartWrap").addEventListener("pointerup", (e) => finishLaneDrag(e, false));

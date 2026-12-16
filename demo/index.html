@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>【デモ版】あいち国際ビジネス支援センター 相談室・設備予約表</title>
-  <link rel="stylesheet" href="../style.css?v=20261216c">
+  <link rel="stylesheet" href="../style.css?v=20261216d">
   <!-- ▼デモ版：本番の Firebase の代わりに、ブラウザの中だけで動く「まね」の部品を使います -->
   <script>
     // 本番の予約表と同じブラウザで開いても設定が混ざらないよう、保存場所の名前を分けます
@@ -80,7 +80,13 @@
     <div class="splitter" id="splitter" title="左右にドラッグすると、カレンダーと予約表の幅を変えられます（ダブルクリックで元に戻ります）"></div>
 
     <div class="main-col">
+      <div class="view-tabs" id="viewTabs">
+        <button type="button" data-view="list">一覧</button>
+        <button type="button" data-view="item">アイテム別</button>
+        <button type="button" data-view="cal">カレンダー</button>
+      </div>
       <div class="toolbar">
+        <select id="itemSel" class="item-sel hidden" title="表示するアイテムを選んでください"></select>
         <div class="group" id="typeTabs">
           <button class="btn" data-type="all">すべて</button>
           <button class="btn" data-type="room">相談室</button>
@@ -109,6 +115,14 @@
           <label title="1時間の横幅（日表示）">横 <input type="range" id="hourWRange" min="24" max="160" step="2"></label>
           <button type="button" class="btn small" id="sizeReset" title="表示の大きさを最初の状態に戻します">標準に戻す</button>
         </div>
+        <label class="font-ctl hidden" id="fontCtl">文字の大きさ
+          <select id="calFont">
+            <option value="11">小</option>
+            <option value="13">標準</option>
+            <option value="15">大</option>
+            <option value="17">特大</option>
+          </select>
+        </label>
       </div>
       <div class="chart-wrap" id="chartWrap"></div>
       <div class="keep-note">※予約は、利用日から1年（365日）を過ぎると自動で削除されます。</div>
@@ -252,6 +266,6 @@
     </div>
   </div>
 
-  <script type="module" src="../app.js?v=20261216c"></script>
+  <script type="module" src="../app.js?v=20261216d"></script>
 </body>
 </html>
