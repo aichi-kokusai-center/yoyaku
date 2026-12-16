@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>【デモ版】予約表 管理画面</title>
+  <link rel="stylesheet" href="../style.css?v=20261216c">
+  <!-- ▼デモ版：本番の Firebase の代わりに、ブラウザの中だけで動く「まね」の部品を使います -->
+  <script>
+    // 本番の予約表と同じブラウザで開いても設定が混ざらないよう、保存場所の名前を分けます
+    (function () {
+      var P = Storage.prototype, g = P.getItem, s = P.setItem, r = P.removeItem;
+      var k = function (key) { return String(key).indexOf("yoyaku.") === 0 ? "yoyaku-demo." + String(key).slice(7) : key; };
+      P.getItem = function (key) { return g.call(this, k(key)); };
+      P.setItem = function (key, v) { return s.call(this, k(key), v); };
+      P.removeItem = function (key) { return r.call(this, k(key)); };
+    })();
+  </script>
+  <script type="importmap">
+  {
+    "imports": {
+      "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js": "./fake/firebase-app.js",
+      "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js": "./fake/firebase-auth.js",
+      "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js": "./fake/firebase-firestore.js"
+    }
+  }
+  </script>
+  <link rel="stylesheet" href="demo.css">
+  <!-- ▲デモ版 -->
+</head>
+<body>
+  <div class="demo-banner">
+    <b>デモ版（お試し用）</b>　表示されている予約・会社名・氏名はすべて架空です。予約の追加・変更・削除・出力などを自由にお試しください。
+    入力した内容は本番の予約表には送られず、このタブを閉じると元に戻ります。
+    <span class="demo-login">（ログイン画面が出たら、ID「aibsc」または管理者「admin」、パスワードは何でも入ります）</span>
+    <button type="button" id="demoReset">最初の状態に戻す</button>
+  </div>
+  <script type="module">
+    import { resetDemoData } from "./fake/firebase-firestore.js";
+    document.getElementById("demoReset").addEventListener("click", () => {
+      if (!confirm("デモの予約を最初の架空データの状態に戻しますか？")) return;
+      resetDemoData();
+      sessionStorage.removeItem("demo.auth");
+      location.reload();
+    });
+  </script>
+  <div class="header">
+    <h1>【デモ版】予約表 管理画面</h1>
+    <a href="index.html" id="backLink">予約表へ戻る</a>
+    <button class="link hidden" id="logoutBtn">ログアウト</button>
+  </div>
+
+  <!-- 管理画面ログイン -->
+  <div id="loginView">
+    <form class="login-box" id="loginForm">
+      <h2>管理画面ログイン</h2>
+      <label for="adminPw">管理者パスワード</label>
+      <input id="adminPw" type="password" autocomplete="current-password" required>
+      <button class="btn primary" type="submit">OK</button>
+      <div class="error" id="loginErr"></div>
+      <div class="note">※半角で入力してください。大文字・小文字は区別されます。<br>
+        予約表にログインしている場合も、管理画面を使うにはこのパスワードが必要です。<br>
+        管理画面のページを閉じると、自動でログアウトします。</div>
+    </form>
+  </div>
+
+  <div id="mainView" class="admin-layout hidden">
+    <nav class="admin-nav" id="adminNav"></nav>
+    <div class="admin-main">
+    <div class="ok-msg" id="initMsg"></div>
+
+    <!-- アイテム -->
+    <div class="card" data-nav="アイテム">
+      <h3>アイテム（相談室・ジェトロ）</h3>
+      <div class="tabs" id="itemTabs">
+        <button class="btn on" data-type="room">相談室</button>
+        <button class="btn" data-type="equip">ジェトロ</button>
+      </div>
+      <table class="admin-table">
+        <thead><tr><th style="width:60px">順番</th><th>アイテム名</th><th style="width:110px">種別</th><th style="width:110px">予約できる人</th><th style="width:70px"></th></tr></thead>
+        <tbody id="itemRows"></tbody>
+      </table>
+      <form class="form-line" id="addItemForm" style="margin-top:10px">
+        <b>追加：</b>
+        <select id="newItemType"><option value="room">相談室</option><option value="equip">ジェトロ</option></select>
+        <input type="text" id="newItemName" placeholder="例：【県・ジェトロ】ライブラリー（会議スペース）" style="flex:1;min-width:240px">
+        <button class="btn" type="submit">一覧に追加</button>
+      </form>
+      <div class="error" id="itemErr"></div>
+      <div class="note">名前・種別の変更、追加、削除のあとは「アイテムの設定を保存」を押してください。<br>「管理者のみ」にチェックしたアイテムは、予約表に管理者のID（admin）でログインした人だけが予約・変更・削除できます。利用者のIDでは見るだけになります（予約表では🔒が付きます）。<br>表示の順番は、左端の「☰」をつかんで上下にドラッグすると変更できます。</div>
+      <div class="form-line"><button class="btn primary" id="saveItemsBtn" type="button">アイテムの設定を保存</button><span class="ok-msg" id="itemMsg"></span></div>
+    </div>
+
+    <!-- 色（団体） -->
+    <div class="card" data-nav="色（団体）">
+      <h3>色（団体）</h3>
+      <table class="admin-table">
+        <thead><tr><th style="width:60px">順番</th><th>団体名</th><th style="width:80px">色</th><th style="width:70px"></th></tr></thead>
+        <tbody id="orgRows"></tbody>
+      </table>
+      <div class="form-line" style="margin-top:8px">
+        <button class="btn" id="addOrgBtn" type="button">＋ 団体を追加</button>
+        <button class="btn primary" id="saveOrgBtn" type="button">団体の設定を保存</button>
+        <span class="ok-msg" id="orgMsg"></span>
+      </div>
+      <div class="note">団体名・色の変更、団体の追加・削除のあとは、「団体の設定を保存」を押してください。<br>表示の順番は、左端の「☰」をつかんで上下にドラッグすると変更できます（変更後は「団体の設定を保存」を押してください）。<br>※団体名を変更すると、変更前に登録した予約は、新しい色で表示されません。</div>
+    </div>
+
+    <!-- 選択肢 -->
+    <div class="card" data-nav="業種・相談事項">
+      <h3>業種・相談事項の選択肢</h3>
+      <div class="choice-cols">
+        <div><b>業種（大分類）</b>
+          <table class="admin-table"><tbody id="industryRows"></tbody></table>
+          <button class="btn small" type="button" data-add="industries" style="margin-top:6px">＋ 追加</button></div>
+        <div><b>相談事項</b>
+          <table class="admin-table"><tbody id="topicRows"></tbody></table>
+          <button class="btn small" type="button" data-add="topics" style="margin-top:6px">＋ 追加</button></div>
+      </div>
+      <div class="note">変更・追加・削除・並べ替えのあとは「選択肢を保存」を押してください。<br>表示の順番は、左端の「☰」をつかんで上下にドラッグすると変更できます。</div>
+      <div class="form-line"><button class="btn primary" id="saveChoicesBtn" type="button">選択肢を保存</button><span class="ok-msg" id="choicesMsg"></span></div>
+    </div>
+
+    <!-- 必須項目 -->
+    <div class="card" data-nav="必須項目">
+      <h3>予約フォームの必須項目</h3>
+      <div class="form-line" id="reqBoxes"></div>
+      <div class="form-line"><button class="btn primary" id="saveReqBtn" type="button">必須項目を保存</button><span class="ok-msg" id="reqMsg"></span></div>
+    </div>
+
+    <!-- 表示設定 -->
+    <div class="card" data-nav="表示の設定">
+      <h3>表示の設定</h3>
+      <div class="form-line"><label>予約表のタイトル</label><input type="text" id="sTitle" style="flex:1;min-width:240px"></div>
+      <div class="form-line"><label>よく使う時間帯</label>
+        <select id="sStart"></select> 時 〜 <select id="sEnd"></select> 時</div>
+      <div class="note">予約表は0時〜24時まで表示されます（横にスクロールできます）。ここで選んだ時間帯が、開いたときに画面に収まるように表示されます。印刷もこの時間帯で行います。</div>
+      <div class="form-line"><button class="btn primary" id="saveViewBtn" type="button">表示の設定を保存</button><span class="ok-msg" id="viewMsg"></span></div>
+    </div>
+
+    <!-- パスワード -->
+    <div class="card" data-nav="利用者用パスワード">
+      <h3>利用者用パスワードの変更</h3>
+      <div class="note" style="margin:0 0 8px">予約表にログインするときに、利用者全員が共通で使うパスワードです。</div>
+      <div class="form-line"><label>現在のパスワード</label><input type="password" id="uCur" autocomplete="off"></div>
+      <div class="form-line"><label>新しいパスワード</label><input type="password" id="uNew" autocomplete="new-password"></div>
+      <div class="form-line"><label>新しいパスワード（確認）</label><input type="password" id="uNew2" autocomplete="new-password"></div>
+      <div class="form-line"><button class="btn primary" id="userPwBtn" type="button">利用者用パスワードを変更</button></div>
+      <div class="note">※6文字以上の半角英数字・記号で設定してください。<br>※変更すると、他のパソコンでは1時間以内に自動でログアウトされます。新しいパスワードを利用者全員にお知らせください。</div>
+      <div class="error" id="uErr"></div><div class="ok-msg" id="uMsg"></div>
+    </div>
+
+    <div class="card" data-nav="管理者パスワード">
+      <h3>管理者パスワードの変更</h3>
+      <div class="form-line"><label>現在の管理者パスワード</label><input type="password" id="aCur" autocomplete="off"></div>
+      <div class="form-line"><label>新しい管理者パスワード</label><input type="password" id="aNew" autocomplete="new-password"></div>
+      <div class="form-line"><label>新しい管理者パスワード（確認）</label><input type="password" id="aNew2" autocomplete="new-password"></div>
+      <div class="form-line"><button class="btn primary" id="adminPwBtn" type="button">管理者パスワードを変更</button></div>
+      <div class="error" id="aErr"></div><div class="ok-msg" id="aMsg"></div>
+    </div>
+
+    <!-- メンテナンス -->
+    <div class="card" data-nav="うまく予約できないとき">
+      <h3>うまく予約できないとき</h3>
+      <div class="note" style="margin-bottom:8px">予約が入っていないのに「ほかの予約と時間が重なっている」と表示される場合は、このボタンを押してください。<br>
+        二重予約を防ぐためのデータを、現在の予約をもとに作り直します（予約は削除されません）。</div>
+      <button class="btn" id="rebuildBtn" type="button">二重予約チェック用データを作り直す</button>
+      <span class="ok-msg" id="rebuildMsg"></span>
+    </div>
+    </div>
+  </div>
+
+  <!-- 保存していない変更があるときの確認 -->
+  <div class="modal-bg hidden" id="unsavedModal">
+    <div class="modal unsaved-modal">
+      <h2>変更が保存されていません</h2>
+      <p>次の設定が、まだ保存されていません。</p>
+      <ul id="unsavedList"></ul>
+      <p>このまま移動すると、変更は消えてしまいます。よろしいですか？</p>
+      <div class="error" id="unsavedErr"></div>
+      <div class="buttons">
+        <button type="button" class="btn primary" id="unsavedSaveBtn">保存して移動</button>
+        <button type="button" class="btn" id="unsavedDiscardBtn">保存せずに移動</button>
+        <span class="spacer" style="flex:1"></span>
+        <button type="button" class="btn" id="unsavedCancelBtn">キャンセル</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="../admin.js?v=20261216c"></script>
+</body>
+</html>

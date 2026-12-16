@@ -528,7 +528,7 @@ function loadExcelJs() {
   if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
   excelJsLoading ||= new Promise((resolve, reject) => {
     const s = document.createElement("script");
-    s.src = "lib/exceljs.min.js";
+    s.src = new URL("lib/exceljs.min.js", import.meta.url).href; // app.js と同じ場所の lib から読む
     s.onload = () => resolve(window.ExcelJS);
     s.onerror = () => { excelJsLoading = null; reject(new Error("Excelを作る部品を読み込めませんでした。通信状態を確認してください。")); };
     document.head.appendChild(s);

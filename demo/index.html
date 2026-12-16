@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>【デモ版】あいち国際ビジネス支援センター 相談室・設備予約表</title>
+  <link rel="stylesheet" href="../style.css?v=20261216c">
+  <!-- ▼デモ版：本番の Firebase の代わりに、ブラウザの中だけで動く「まね」の部品を使います -->
+  <script>
+    // 本番の予約表と同じブラウザで開いても設定が混ざらないよう、保存場所の名前を分けます
+    (function () {
+      var P = Storage.prototype, g = P.getItem, s = P.setItem, r = P.removeItem;
+      var k = function (key) { return String(key).indexOf("yoyaku.") === 0 ? "yoyaku-demo." + String(key).slice(7) : key; };
+      P.getItem = function (key) { return g.call(this, k(key)); };
+      P.setItem = function (key, v) { return s.call(this, k(key), v); };
+      P.removeItem = function (key) { return r.call(this, k(key)); };
+    })();
+  </script>
+  <script type="importmap">
+  {
+    "imports": {
+      "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js": "./fake/firebase-app.js",
+      "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js": "./fake/firebase-auth.js",
+      "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js": "./fake/firebase-firestore.js"
+    }
+  }
+  </script>
+  <link rel="stylesheet" href="demo.css">
+  <!-- ▲デモ版 -->
+</head>
+<body>
+  <div class="demo-banner">
+    <b>デモ版（お試し用）</b>　表示されている予約・会社名・氏名はすべて架空です。予約の追加・変更・削除・出力などを自由にお試しください。
+    入力した内容は本番の予約表には送られず、このタブを閉じると元に戻ります。
+    <span class="demo-login">（ログイン画面が出たら、ID「aibsc」または管理者「admin」、パスワードは何でも入ります）</span>
+    <button type="button" id="demoReset">最初の状態に戻す</button>
+  </div>
+  <script type="module">
+    import { resetDemoData } from "./fake/firebase-firestore.js";
+    document.getElementById("demoReset").addEventListener("click", () => {
+      if (!confirm("デモの予約を最初の架空データの状態に戻しますか？")) return;
+      resetDemoData();
+      sessionStorage.removeItem("demo.auth");
+      location.reload();
+    });
+  </script>
+  <div class="header">
+    <h1 id="title">あいち国際ビジネス支援センター 相談室・設備予約表</h1>
+    <span id="who" class="hidden"></span>
+    <a href="admin.html" id="adminLink" class="hidden">管理画面</a>
+    <button class="link hidden" id="logoutBtn">ログアウト</button>
+  </div>
+
+  <!-- 読み込み中 -->
+  <div id="loading" style="padding:40px;text-align:center;">読み込み中です…</div>
+
+  <!-- ログイン画面 -->
+  <div id="loginView" class="hidden">
+    <form class="login-box" id="loginForm" method="post" action="#">
+      <h2>予約表にログイン</h2>
+      <label for="loginId">ID</label>
+      <input id="loginId" name="username" type="text" autocomplete="username" autocapitalize="off" required>
+      <label for="loginPw">パスワード</label>
+      <input id="loginPw" name="password" type="password" autocomplete="current-password" required>
+      <label class="check-line"><input type="checkbox" id="loginKeep" checked> ログイン情報を保存する</label>
+      <button class="btn primary" type="submit">ログイン</button>
+      <div class="error" id="loginErr"></div>
+      <div class="note">※半角で入力してください。大文字・小文字は区別されます。<br>
+        「ログイン情報を保存する」にチェックを入れると、次回からIDとパスワードの入力は不要です（ログアウトするまで）。共用のパソコンでは、チェックを外してください（ブラウザを閉じるとログアウトします）。</div>
+    </form>
+  </div>
+
+  <!-- 予約表 -->
+  <div id="mainView" class="main-layout hidden">
+    <!-- 左：カレンダー -->
+    <aside class="side">
+      <div class="side-cal" id="sideCal"></div>
+    </aside>
+    <div class="splitter" id="splitter" title="左右にドラッグすると、カレンダーと予約表の幅を変えられます（ダブルクリックで元に戻ります）"></div>
+
+    <div class="main-col">
+      <div class="toolbar">
+        <div class="group" id="typeTabs">
+          <button class="btn" data-type="all">すべて</button>
+          <button class="btn" data-type="room">相談室</button>
+          <button class="btn" data-type="equip">ジェトロ</button>
+        </div>
+        <div class="group" id="modeTabs">
+          <button class="btn" data-mode="day">日</button>
+          <button class="btn" data-mode="week">週</button>
+        </div>
+        <div class="group nav-group">
+          <button class="btn" id="prevBtn">◀ 前日</button>
+          <button class="btn" id="todayBtn">今日</button>
+          <button class="btn" id="nextBtn">翌日 ▶</button>
+        </div>
+        <span class="date-label" id="dateLabel"></span>
+        <span class="spacer"></span>
+        <button class="btn" id="printBtn" title="A4横で印刷します">🖨 印刷</button>
+        <button class="btn" id="outBtn" title="期間を選んで、予約の一覧をExcelまたはCSVのファイルで保存します">出力</button>
+        <button class="btn primary" id="newBtn">＋ 新規予約</button>
+      </div>
+      <div class="print-head" id="printHead"></div>
+      <div class="legend-row">
+        <div class="legend" id="legend"></div>
+        <div class="size-ctl" id="sizeCtl">
+          <label title="1行の高さ">縦 <input type="range" id="rowHRange" min="20" max="70" step="2"></label>
+          <label title="1時間の横幅（日表示）">横 <input type="range" id="hourWRange" min="24" max="160" step="2"></label>
+          <button type="button" class="btn small" id="sizeReset" title="表示の大きさを最初の状態に戻します">標準に戻す</button>
+        </div>
+      </div>
+      <div class="chart-wrap" id="chartWrap"></div>
+      <div class="keep-note">※予約は、利用日から1年（365日）を過ぎると自動で削除されます。</div>
+    </div>
+  </div>
+
+  <!-- 出力（Excel・CSV） -->
+  <div class="modal-bg hidden" id="outModal">
+    <div class="modal out-modal">
+      <h2>出力</h2>
+      <table class="form-table">
+        <tr>
+          <th>期間</th>
+          <td>
+            <input type="date" id="outFrom"> 〜 <input type="date" id="outTo">
+            <div class="out-quick">
+              <button type="button" class="btn small" data-out-range="thisMonth">今月</button>
+              <button type="button" class="btn small" data-out-range="lastMonth">先月</button>
+              <button type="button" class="btn small" data-out-range="thisYear">今年度</button>
+              <button type="button" class="btn small" data-out-range="lastYear">昨年度</button>
+            </div>
+          </td>
+        </tr>
+        <tr>
+          <th>形式</th>
+          <td>
+            <label class="check-line"><input type="radio" name="outFormat" value="xlsx" checked> Excel（見やすい表）</label>
+            <label class="check-line"><input type="radio" name="outFormat" value="csv"> CSV（データのみ）</label>
+          </td>
+        </tr>
+        <tr>
+          <th>対象</th>
+          <td>
+            <label class="check-line"><input type="radio" name="outType" value="all" checked> すべて</label>
+            <label class="check-line"><input type="radio" name="outType" value="room"> 相談室</label>
+            <label class="check-line"><input type="radio" name="outType" value="equip"> ジェトロ</label>
+          </td>
+        </tr>
+      </table>
+      <div class="meta" style="margin-top:8px">1つのアイテム・1日ごとに1行になります。<br>Excel：色・罫線つきの表で、そのまま印刷（A4横）もできます。<br>CSV：文字だけのデータです。ほかのソフトへの取り込みや集計に向いています。</div>
+      <div class="error" id="outErr"></div>
+      <div class="buttons">
+        <button type="button" class="btn primary" id="outRunBtn">保存</button>
+        <span class="ok-msg" id="outMsg"></span>
+        <span class="spacer" style="flex:1"></span>
+        <button type="button" class="btn" id="outCloseBtn">閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 予約の詳細 -->
+  <div class="modal-bg hidden" id="detailModal">
+    <div class="modal detail-modal">
+      <h2>予約の詳細</h2>
+      <table class="form-table detail-table" id="detailBody"></table>
+      <div class="meta" id="detailMeta" style="margin-top:8px"></div>
+      <div class="error" id="detailErr"></div>
+      <div class="lock-note hidden" id="detailLockNote">🔒 このアイテムは管理者のみ予約できます。変更・削除をするときは、管理者のIDでログインしてください。</div>
+      <div class="buttons">
+        <button type="button" class="btn primary" id="detailEditBtn">編集</button>
+        <button type="button" class="btn danger" id="detailDelBtn">削除</button>
+        <label id="detailGroupWrap" class="hidden"><input type="checkbox" id="detailGroupDel"> <span id="detailGroupLabel"></span></label>
+        <span class="spacer" style="flex:1"></span>
+        <button type="button" class="btn" id="detailCloseBtn">閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 予約フォーム -->
+  <div class="modal-bg hidden" id="formModal">
+    <div class="modal">
+      <h2 id="formTitle">新規予約</h2>
+      <div class="meta" id="formMeta"></div>
+      <form id="resForm" autocomplete="off">
+        <table class="form-table">
+          <tr>
+            <th>日付<span class="req">必須</span></th>
+            <td>
+              <span class="selected-list" id="dateList"></span>
+              <button type="button" class="btn small" id="datePickBtn">日付指定（複数可）</button>
+              <div class="pick-panel hidden" id="calPanel"></div>
+            </td>
+          </tr>
+          <tr>
+            <th>時刻<span class="req">必須</span></th>
+            <td>
+              <span class="time-wrap"><input type="text" class="time" id="fStart" inputmode="numeric" maxlength="5" placeholder="09:00"></span> 〜
+              <span class="time-wrap"><input type="text" class="time" id="fEnd" inputmode="numeric" maxlength="5" placeholder="10:00"></span>
+              <span>例：09:00〜13:30</span>
+              <span class="hint">※半角数字・24時間表記</span>
+            </td>
+          </tr>
+          <tr>
+            <th>対象アイテム<span class="req">必須</span></th>
+            <td>
+              <span class="selected-list" id="itemList"></span>
+              <button type="button" class="btn small" id="itemPickBtn">アイテム指定（複数可）</button>
+              <div class="pick-panel hidden" id="itemPanel"></div>
+            </td>
+          </tr>
+          <tr>
+            <th>テキスト<span class="req hidden" data-req="text">必須</span></th>
+            <td><input type="text" class="wide" id="fText" maxlength="100"></td>
+          </tr>
+          <tr>
+            <th>予約者（登録者）<span class="req hidden" data-req="name">必須</span></th>
+            <td>
+              <input type="text" id="fName" maxlength="30" style="width:200px">
+              <span class="hint">予約する方の氏名を入力してください。</span>
+            </td>
+          </tr>
+          <tr>
+            <th>色（団体）<span class="req">必須</span></th>
+            <td>
+              現在の色：<span class="swatch none" id="curSwatch" style="width:26px;height:22px"></span>
+              <span id="curOrg">未選択</span>
+              <div class="color-list" id="colorList" style="margin-top:6px"></div>
+            </td>
+          </tr>
+          <tr>
+            <th class="custom">業種（大分類）<span class="req hidden" data-req="industry">必須</span></th>
+            <td><select id="fIndustry"></select></td>
+          </tr>
+          <tr>
+            <th class="custom">相談事項<span class="req hidden" data-req="topic">必須</span></th>
+            <td><select id="fTopic"></select></td>
+          </tr>
+          <tr>
+            <th>備考<span class="req hidden" data-req="note">必須</span></th>
+            <td><textarea id="fNote" maxlength="1000"></textarea></td>
+          </tr>
+        </table>
+        <div class="error" id="formErr"></div>
+        <div class="buttons">
+          <button type="submit" class="btn primary" id="okBtn">OK</button>
+          <button type="button" class="btn" id="cancelBtn">キャンセル</button>
+          <span class="spacer" style="flex:1"></span>
+          <label id="groupDelWrap" class="hidden"><input type="checkbox" id="groupDel"> <span id="groupDelLabel"></span></label>
+          <button type="button" class="btn danger hidden" id="deleteBtn">この予約を削除</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script type="module" src="../app.js?v=20261216c"></script>
+</body>
+</html>
