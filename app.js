@@ -294,10 +294,66 @@ function styleOf(r) {
   const c = colorOf(r);
   return c ? `background:${esc(c)};color:${textColorFor(c)}` : "";
 }
+// ---------------------------------------------------------------
+//  日付をまたぐ予約
+//  保存するときは1日ずつに分け（例：12/16 18:00〜24:00 と 12/17 0:00〜10:00）、
+//  同じ spanId と、全体の期間 span {sd:開始日, s:開始時刻, ed:終了日, e:終了時刻} を持たせます。
+//  表示・二重予約チェック・出力・1年自動削除は、今までどおり1日分ずつ扱えます。
+// ---------------------------------------------------------------
+const DAY_MIN = 24 * 60;
+const MAX_SPAN_DAYS = 62;
+const mdDate = (s) => { const d = parseYmd(s); return `${d.getMonth() + 1}/${d.getDate()}`; };
+// 期間を1日ずつに分ける
+function splitSpan(sd, s, ed, e) {
+  const out = [];
+  for (let d = parseYmd(sd); ymd(d) <= ed; d = addDays(d, 1)) {
+    const date = ymd(d);
+    const start = date === sd ? s : 0;
+    const end = date === ed ? e : DAY_MIN;
+    if (start < end) out.push({ date, start, end });
+  }
+  return out;
+}
+// 期間全体の文字（例：12月16日(水) 18:00 〜 12月17日(木) 10:00）
+function periodText(r, short = false) {
+  const f = short ? shortDate : jpDate;
+  if (!r.span) return `${f(r.date)} ${hm(r.start)}〜${hm(r.end)}`;
+  return `${f(r.span.sd)} ${hm(r.span.s)} 〜 ${f(r.span.ed)} ${hm(r.span.e)}`;
+}
+// 表の帯に出す時刻（日をまたぐときは続き先・続き元の日付も出す）
+function barTime(r) {
+  const sp = r.span;
+  if (!sp) return `${hm(r.start)}-${hm(r.end)}`;
+  if (r.date === sp.sd) return `${hm(r.start)}→${mdDate(sp.ed)} ${hm(sp.e)}`;
+  if (r.date === sp.ed) return `${mdDate(sp.sd)} ${hm(sp.s)}→${hm(r.end)}`;
+  return `終日(${mdDate(sp.sd)}→${mdDate(sp.ed)})`;
+}
+// カレンダー（1か月）用の短い時刻
+function calTime(r) {
+  const sp = r.span;
+  if (!sp) return hm(r.start);
+  if (r.date === sp.sd) return `${hm(r.start)}→`;
+  if (r.date === sp.ed) return `→${hm(r.end)}`;
+  return "終日";
+}
+// 同じ予約（日をまたぐ予約なら全部の日の分）を取り出す
+async function spanPieces(r) {
+  if (!r.spanId) return [r];
+  const snap = await getDocs(query(collection(db, "reservations"), where("spanId", "==", r.spanId)));
+  const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  return list.length ? list : [r];
+}
+// 同時に登録したほかの予約（同じ予約の別の日の分は除く）と、その件数
+function groupOthersOf(r, docs) {
+  const others = docs.filter((d) => d.id !== r.id).map((d) => ({ id: d.id, ...d.data() }))
+    .filter((x) => !locked(x.itemId) && !(r.spanId && x.spanId === r.spanId));
+  return { others, count: new Set(others.map((x) => x.spanId || x.id)).size };
+}
+
 function tooltip(r) {
   const it = itemById(r.itemId);
   return [
-    `${shortDate(r.date)} ${hm(r.start)}〜${hm(r.end)}`,
+    periodText(r, true),
     `アイテム：${it ? it.name : "（削除されたアイテム）"}`,
     r.text && `テキスト：${r.text}`,
     `予約者：${r.name}`,
@@ -784,7 +840,7 @@ function renderDay(rows, headLabel, fromH = 0, toH = 24, W = calcHourW()) {
       const st = styleOf(r);
       html += `<div class="bar${st ? "" : " nocolor"}" data-id="${esc(r.id)}" title="${esc(tooltip(r))}" `
         + `style="left:${Math.min(left, width - 6)}px;width:${w}px;${st}">`
-        + `<span class="bar-time">${hm(r.start)}-${hm(r.end)}</span> ${esc(r.name)}${r.text ? "｜" + esc(r.text) : ""}</div>`;
+        + `<span class="bar-time">${barTime(r)}</span> ${esc(r.name)}${r.text ? "｜" + esc(r.text) : ""}</div>`;
     }
     html += `</div></td></tr>`;
   }
@@ -810,7 +866,7 @@ function renderWeek(items, days) {
       for (const r of list) {
         const st = styleOf(r);
         html += `<span class="chip${st ? "" : " nocolor"}" data-id="${esc(r.id)}" title="${esc(tooltip(r))}" style="${st}">`
-          + `${hm(r.start)}-${hm(r.end)} ${esc(r.name)}${r.text ? " " + esc(r.text) : ""}</span>`;
+          + `${barTime(r)} ${esc(r.name)}${r.text ? " " + esc(r.text) : ""}</span>`;
       }
       html += `</td>`;
     }
@@ -845,7 +901,7 @@ function renderMonth(it, days) {
       const c = colorOf(r);
       html += `<div class="cal-entry" data-id="${esc(r.id)}" title="${esc(tooltip(r))}">`
         + `<i class="swatch${c ? "" : " none"}" style="${c ? `background:${esc(c)}` : ""}"></i>`
-        + `<span class="cal-time">${hm(r.start)}</span> ${esc(r.name)}<span class="cal-text">${r.name && r.text ? "｜" : ""}${esc(r.text || "")}</span></div>`;
+        + `<span class="cal-time">${calTime(r)}</span> ${esc(r.name)}<span class="cal-text">${r.name && r.text ? "｜" : ""}${esc(r.text || "")}</span></div>`;
     }
     html += `</td>`;
   });
@@ -995,8 +1051,8 @@ async function openDetail(r) {
   const c = colorOf(r);
   const row = (label, value) => `<tr><th>${label}</th><td>${value || '<span style="color:#999">－</span>'}</td></tr>`;
   $("detailBody").innerHTML = [
-    row("日付", jpDate(r.date)),
-    row("時刻", `${tm(r.start)} 〜 ${tm(r.end)}`),
+    ...(r.span ? [row("日時", `${periodText(r)}<br><span class="hint">日付をまたぐ予約です（変更・削除は期間全体に対して行います）</span>`)]
+      : [row("日付", jpDate(r.date)), row("時刻", `${tm(r.start)} 〜 ${tm(r.end)}`)]),
     row("対象アイテム", esc(it ? it.name : "（削除されたアイテム）")),
     row("テキスト", esc(r.text)),
     row("予約者（登録者）", esc(r.name)),
@@ -1024,13 +1080,19 @@ async function openDetail(r) {
       const snap = await getDocs(query(collection(db, "reservations"), where("groupId", "==", r.groupId)));
       if (detail.r !== r || lk) return;
       // 「管理者のみ」のアイテムの予約は、まとめて削除の対象から外す
-      detail.others = snap.docs.filter((d) => d.id !== r.id).map((d) => ({ id: d.id, ...d.data() })).filter((x) => !locked(x.itemId));
-      if (detail.others.length) {
-        $("detailGroupLabel").textContent = `同時に登録したほかの予約（${detail.others.length}件）もまとめて削除`;
+      const g = groupOthersOf(r, snap.docs);
+      detail.others = g.others;
+      if (g.count) {
+        $("detailGroupLabel").textContent = `同時に登録したほかの予約（${g.count}件）もまとめて削除`;
         $("detailGroupWrap").classList.remove("hidden");
       }
     } catch (err) { console.warn(err); }
   }
+}
+// 削除の確認文（日をまたぐ予約は1件と数える）
+function delMsg(all) {
+  const n = new Set(all.map((x) => x.spanId || x.id)).size;
+  return n > 1 ? `${n}件の予約を削除します。よろしいですか？` : "この予約を削除します。よろしいですか？";
 }
 // keepHistory：履歴はそのままにする（戻るボタンで閉じたとき・続けて編集画面を開くとき）
 function closeDetail(keepHistory = false) {
@@ -1051,9 +1113,9 @@ $("detailDelBtn").addEventListener("click", async () => {
   const r = detail.r;
   if (!r) return;
   const all = $("detailGroupDel").checked ? [r, ...detail.others] : [r];
-  const msg = all.length > 1 ? `${all.length}件の予約を削除します。よろしいですか？` : "この予約を削除します。よろしいですか？";
-  if (!confirm(msg)) return;
+  if (!confirm(delMsg(all))) return;
   try {
+    if (r.spanId) all.splice(0, 1, ...(await spanPieces(r)));
     await saveTx({ deletes: all.map((x) => ({ id: x.id, data: x })) });
     closeDetail();
   } catch (ex) {
@@ -1175,7 +1237,8 @@ async function openForm({ edit = null, dates = [], itemIds = [], start = null, e
   form.mode = edit ? "edit" : "new";
   form.edit = edit;
   form.groupOthers = [];
-  form.dates = new Set(edit ? [edit.date] : dates);
+  const sp = edit?.span || null;
+  form.dates = new Set(edit ? [sp ? sp.sd : edit.date] : dates);
   form.itemIds = new Set(edit ? [edit.itemId] : itemIds.filter(Boolean));
   form.org = edit ? edit.org || "" : "";
   form.color = edit ? edit.color || "" : "";
@@ -1194,8 +1257,11 @@ async function openForm({ edit = null, dates = [], itemIds = [], start = null, e
     : "";
   $("datePickBtn").textContent = edit ? "日付を変更" : "日付指定（複数可）";
   $("itemPickBtn").textContent = edit ? "アイテムを変更" : "アイテム指定（複数可）";
-  $("fStart").value = edit ? tm(edit.start) : start != null ? tm(start) : "";
-  $("fEnd").value = edit ? tm(edit.end) : end != null ? tm(end) : "";
+  $("fStart").value = edit ? tm(sp ? sp.s : edit.start) : start != null ? tm(start) : "";
+  $("fEnd").value = edit ? tm(sp ? sp.e : edit.end) : end != null ? tm(end) : "";
+  $("fSpan").checked = !!sp;
+  $("fEndDate").value = sp ? sp.ed : "";
+  applySpanUi();
   $("fText").value = edit ? edit.text || "" : "";
   $("fName").value = edit ? edit.name || "" : localStorage.getItem("yoyaku.name") || "";
   $("fNote").value = edit ? edit.note || "" : "";
@@ -1222,9 +1288,10 @@ async function openForm({ edit = null, dates = [], itemIds = [], start = null, e
     try {
       const snap = await getDocs(query(collection(db, "reservations"), where("groupId", "==", edit.groupId)));
       if (form.edit !== edit) return;
-      form.groupOthers = snap.docs.filter((d) => d.id !== edit.id).map((d) => ({ id: d.id, ...d.data() })).filter((x) => !locked(x.itemId));
-      if (form.groupOthers.length) {
-        $("groupDelLabel").textContent = `同時に登録したほかの予約（${form.groupOthers.length}件）もまとめて削除`;
+      const g = groupOthersOf(edit, snap.docs);
+      form.groupOthers = g.others;
+      if (g.count) {
+        $("groupDelLabel").textContent = `同時に登録したほかの予約（${g.count}件）もまとめて削除`;
         $("groupDelWrap").classList.remove("hidden");
       }
     } catch (err) { console.warn(err); }
@@ -1243,11 +1310,31 @@ function closeForm(keepHistory = false) {
 // 入力内容を文字にまとめたもの（開いたときと比べて、変更があるか調べる）
 function formSnapshot() {
   return JSON.stringify([[...form.dates].sort(), [...form.itemIds].sort(), form.org,
+    $("fSpan").checked, $("fEndDate").value,
     ...["fStart", "fEnd", "fText", "fName", "fIndustry", "fTopic", "fNote"].map((id) => $(id).value.trim())]);
 }
 $("cancelBtn").addEventListener("click", () => closeForm());
 $("formModal").addEventListener("mousedown", (e) => { if (e.target === $("formModal")) closeForm(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("formModal").classList.contains("hidden")) closeForm(); });
+
+// --- 日付をまたぐ ---
+function applySpanUi() {
+  const on = $("fSpan").checked;
+  $("endDateWrap").classList.toggle("hidden", !on);
+  $("spanHint").classList.toggle("hidden", !on);
+  if (form.mode !== "edit") $("datePickBtn").textContent = on ? "開始日を指定" : "日付指定（複数可）";
+}
+$("fSpan").addEventListener("change", () => {
+  if ($("fSpan").checked) {
+    // 開始日は1日だけ。終了日の初期値は開始日の翌日
+    const first = [...form.dates].sort()[0];
+    if (first) form.dates = new Set([first]);
+    if (!$("fEndDate").value && first) $("fEndDate").value = ymd(addDays(parseYmd(first), 1));
+    renderDateList();
+    if (!$("calPanel").classList.contains("hidden")) renderCalendar();
+  }
+  applySpanUi();
+});
 
 // --- 日付（カレンダー） ---
 function renderDateList() {
@@ -1280,7 +1367,7 @@ function renderCalendar() {
     }
     if (i % 7 === 6) h += "</tr>";
   }
-  h += `</table></div><div class="note">${form.mode === "edit" ? "日付をクリックすると変更されます。" : "クリックするたびに選択／解除します。複数の日を選べます。"}</div>`;
+  h += `</table></div><div class="note">${form.mode === "edit" || $("fSpan").checked ? "日付をクリックすると変更されます。" : "クリックするたびに選択／解除します。複数の日を選べます。"}</div>`;
   $("calPanel").innerHTML = h;
 }
 $("calPanel").addEventListener("click", (e) => {
@@ -1293,7 +1380,7 @@ $("calPanel").addEventListener("click", (e) => {
   const td = e.target.closest("td.day");
   if (!td) return;
   const s = td.dataset.date;
-  if (form.mode === "edit") form.dates = new Set([s]);
+  if (form.mode === "edit" || $("fSpan").checked) form.dates = new Set([s]);
   else form.dates.has(s) ? form.dates.delete(s) : form.dates.add(s);
   renderCalendar();
   renderDateList();
@@ -1363,7 +1450,22 @@ $("resForm").addEventListener("submit", async (e) => {
   const name = $("fName").value.trim();
   if (!dates.length) return err("日付を選んでください。");
   if (start == null || end == null) return err("時刻は「09:00」のように、半角数字・24時間表記で入力してください。");
-  if (start >= end) return err("終了時刻は、開始時刻より後にしてください。");
+  // 日付をまたぐ予約：1日ずつに分ける（終了が翌日の0:00なら、ふつうの1日の予約になります）
+  let pieces = null;
+  if ($("fSpan").checked) {
+    const endDate = $("fEndDate").value;
+    if (dates.length > 1) return err("日付をまたぐ予約では、開始日を1日だけ選んでください。");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(endDate)) return err("終了日を選んでください。");
+    if (endDate <= dates[0]) return err("終了日は、開始日より後の日付にしてください。（同じ日の予約は「日付をまたぐ」のチェックを外してください）");
+    if (Math.round((parseYmd(endDate) - parseYmd(dates[0])) / 86400000) > MAX_SPAN_DAYS) return err(`日付をまたぐ予約は、${MAX_SPAN_DAYS}日先までにしてください。`);
+    pieces = splitSpan(dates[0], start, endDate, end);
+    if (pieces.length === 1) pieces = null;
+  }
+  if (!pieces && $("fSpan").checked) {
+    // 例：18:00〜翌0:00 は、その日の 18:00〜24:00 として扱う
+    const p = splitSpan(dates[0], start, $("fEndDate").value, end)[0];
+    if (!p) return err("終了日時は、開始日時より後にしてください。");
+  } else if (!pieces && start >= end) return err("終了時刻は、開始時刻より後にしてください。");
   if (!itemIds.length) return err("対象アイテムを選んでください。");
   const lockedIds = itemIds.filter(locked);
   if (lockedIds.length) return err(`「${itemById(lockedIds[0])?.name}」は、管理者のみ予約できます。`);
@@ -1385,15 +1487,36 @@ $("resForm").addEventListener("submit", async (e) => {
 
   $("okBtn").disabled = true;
   err("");
+  const newId = () => doc(collection(db, "reservations")).id;
+  const span = pieces ? { sd: dates[0], s: start, ed: $("fEndDate").value, e: end } : null;
+  // 「日付をまたぐ」で翌日0:00までのときは、その日の〜24:00 にそろえる
+  const single = !pieces && $("fSpan").checked ? splitSpan(dates[0], start, $("fEndDate").value, end)[0] : null;
+  if (single) { base.start = single.start; base.end = single.end; }
   try {
     if (form.mode === "edit") {
       const old = form.edit;
-      await saveTx({ update: { id: old.id, old, data: { ...base, date: dates[0], itemId: itemIds[0] } } });
+      if (!pieces && !old.spanId) {
+        await saveTx({ update: { id: old.id, old, data: { ...base, date: dates[0], itemId: itemIds[0] } } });
+      } else {
+        // 日をまたぐ予約の変更：前の分（全部の日）を消して、新しく分け直して登録
+        const olds = await spanPieces(old);
+        const spanId = pieces ? old.spanId || newId() : "";
+        const keep = { groupId: old.groupId || "", createdAt: old.createdAt || null };
+        const creates = (pieces || [{ date: dates[0], start: base.start, end: base.end }]).map((p) => ({
+          id: newId(), data: { ...base, ...keep, ...p, itemId: itemIds[0], spanId, span },
+        }));
+        await saveTx({ creates, deletes: olds.map((x) => ({ id: x.id, data: x })), mustExist: old.id });
+      }
     } else {
-      const groupId = dates.length * itemIds.length > 1 ? doc(collection(db, "reservations")).id : "";
+      const groupId = dates.length * itemIds.length > 1 ? newId() : "";
       const creates = [];
-      for (const date of dates) for (const itemId of itemIds) {
-        creates.push({ id: doc(collection(db, "reservations")).id, data: { ...base, date, itemId, groupId } });
+      for (const itemId of itemIds) {
+        if (pieces) {
+          const spanId = newId();
+          for (const p of pieces) creates.push({ id: newId(), data: { ...base, ...p, itemId, groupId, spanId, span } });
+        } else {
+          for (const date of dates) creates.push({ id: newId(), data: { ...base, date, itemId, groupId } });
+        }
       }
       await saveTx({ creates });
     }
@@ -1409,9 +1532,9 @@ $("deleteBtn").addEventListener("click", async () => {
   const r = form.edit;
   if (!r) return;
   const all = $("groupDel").checked ? [r, ...form.groupOthers] : [r];
-  const msg = all.length > 1 ? `${all.length}件の予約を削除します。よろしいですか？` : "この予約を削除します。よろしいですか？";
-  if (!confirm(msg)) return;
+  if (!confirm(delMsg(all))) return;
   try {
+    if (r.spanId) all.splice(0, 1, ...(await spanPieces(r)));
     await saveTx({ deletes: all.map((x) => ({ id: x.id, data: x })) });
     closeForm();
   } catch (ex) {
@@ -1427,7 +1550,7 @@ $("deleteBtn").addEventListener("click", async () => {
 // ---------------------------------------------------------------
 const lockKey = (r) => `${r.itemId}_${r.date}`;
 
-async function saveTx({ creates = [], update = null, deletes = [] }) {
+async function saveTx({ creates = [], update = null, deletes = [], mustExist = "" }) {
   await runTransaction(db, async (tx) => {
     const keys = new Set();
     creates.forEach((c) => keys.add(lockKey(c.data)));
@@ -1440,8 +1563,8 @@ async function saveTx({ creates = [], update = null, deletes = [] }) {
       const snap = await tx.get(doc(db, "locks", k));
       locks[k] = snap.exists() ? { ...(snap.data().ranges || {}) } : {};
     }
-    if (update) {
-      const cur = await tx.get(doc(db, "reservations", update.id));
+    if (update || mustExist) {
+      const cur = await tx.get(doc(db, "reservations", update ? update.id : mustExist));
       if (!cur.exists()) throw Object.assign(new Error("この予約は、すでに他の方が削除しています。"), { conflict: true });
     }
 
@@ -1472,7 +1595,10 @@ async function saveTx({ creates = [], update = null, deletes = [] }) {
       if (Object.keys(locks[k]).length) tx.set(ref, { ranges: locks[k] });
       else tx.delete(ref);
     }
-    for (const c of creates) tx.set(doc(db, "reservations", c.id), { ...c.data, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+    for (const c of creates) {
+      // 変更で登録し直すときは、最初の登録日時をそのまま残す
+      tx.set(doc(db, "reservations", c.id), { ...c.data, createdAt: c.data.createdAt || serverTimestamp(), updatedAt: serverTimestamp() });
+    }
     if (update) tx.update(doc(db, "reservations", update.id), { ...update.data, updatedAt: serverTimestamp() });
     for (const d of deletes) tx.delete(doc(db, "reservations", d.id));
   });

@@ -12,7 +12,7 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
 function revive(v) {
   if (Array.isArray(v)) return v.map(revive);
   if (v && typeof v === "object") {
-    if (TS in v) { const ms = v[TS]; return { seconds: Math.floor(ms / 1000), toDate: () => new Date(ms), toMillis: () => ms }; }
+    if (TS in v) { const ms = v[TS]; return { [TS]: ms, seconds: Math.floor(ms / 1000), toDate: () => new Date(ms), toMillis: () => ms }; }
     const o = {};
     for (const k in v) o[k] = revive(v[k]);
     return o;

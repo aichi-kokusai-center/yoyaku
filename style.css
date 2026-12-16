@@ -428,3 +428,8 @@ body:has(.drag-ghost), body:has(.drag-ghost) * { cursor: grabbing !important; }
   .month-cal tr { break-inside: avoid; }
 }
 .month-cal td.sun, .month-cal td.sat { color: #222; }
+
+/* 日付をまたぐ予約 */
+.span-row { margin-top: 6px; }
+.span-row label { cursor: pointer; }
+#fEndDate { font-size: 14px; padding: 3px 4px; }

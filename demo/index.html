@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>【デモ版】あいち国際ビジネス支援センター 相談室・設備予約表</title>
-  <link rel="stylesheet" href="../style.css?v=20261216d">
+  <link rel="stylesheet" href="../style.css?v=20261216e">
   <!-- ▼デモ版：本番の Firebase の代わりに、ブラウザの中だけで動く「まね」の部品を使います -->
   <script>
     // 本番の予約表と同じブラウザで開いても設定が混ざらないよう、保存場所の名前を分けます
@@ -209,9 +209,12 @@
             <th>時刻<span class="req">必須</span></th>
             <td>
               <span class="time-wrap"><input type="text" class="time" id="fStart" inputmode="numeric" maxlength="5" placeholder="09:00"></span> 〜
+              <span class="hidden" id="endDateWrap"><input type="date" id="fEndDate" title="終了日"></span>
               <span class="time-wrap"><input type="text" class="time" id="fEnd" inputmode="numeric" maxlength="5" placeholder="10:00"></span>
               <span>例：09:00〜13:30</span>
               <span class="hint">※半角数字・24時間表記</span>
+              <div class="span-row"><label><input type="checkbox" id="fSpan"> 日付をまたぐ（終了日を指定する）</label>
+                <span class="hint hidden" id="spanHint">開始日は上の「日付」で、終了日はここで選びます。</span></div>
             </td>
           </tr>
           <tr>
@@ -266,6 +269,6 @@
     </div>
   </div>
 
-  <script type="module" src="../app.js?v=20261216d"></script>
+  <script type="module" src="../app.js?v=20261216e"></script>
 </body>
 </html>
