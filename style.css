@@ -228,10 +228,11 @@ button { cursor: pointer; }
 .modal .buttons { margin-top: 14px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .modal .meta { color: #666; font-size: 12px; margin-bottom: 8px; }
 .detail-modal { max-width: 640px; }
-.csv-modal { max-width: 560px; }
-.csv-modal input[type=date] { font-size: 14px; padding: 3px 4px; }
-.csv-quick { margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; }
-.csv-modal .check-line { margin-right: 14px; }
+.out-modal { max-width: 620px; }
+.out-modal .check-line { white-space: nowrap; }
+.out-modal input[type=date] { font-size: 14px; padding: 3px 4px; }
+.out-quick { margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; }
+.out-modal .check-line { margin-right: 14px; }
 .unsaved-modal { max-width: 480px; margin-top: 60px; }
 .unsaved-modal ul { margin: 4px 0 8px; padding-left: 1.4em; font-weight: bold; }
 .detail-table th { width: 150px; }

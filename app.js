@@ -448,9 +448,9 @@ window.addEventListener("afterprint", () => {
 $("printBtn").addEventListener("click", () => window.print());
 
 // ---------------------------------------------------------------
-//  CSV出力（期間と対象を選んで、予約の一覧を保存）
+//  出力（期間・形式・対象を選んで、予約の一覧を Excel または CSV で保存）
 // ---------------------------------------------------------------
-function csvRange(kind) {
+function outRange(kind) {
   const t = new Date();
   const y = t.getFullYear(), m = t.getMonth();
   const fy = m >= 3 ? y : y - 1; // 年度は4月はじまり
@@ -460,41 +460,163 @@ function csvRange(kind) {
     thisYear: [new Date(fy, 3, 1), new Date(fy + 1, 2, 31)],
     lastYear: [new Date(fy - 1, 3, 1), new Date(fy, 2, 31)],
   }[kind];
-  $("csvFrom").value = ymd(range[0]);
-  $("csvTo").value = ymd(range[1]);
+  $("outFrom").value = ymd(range[0]);
+  $("outTo").value = ymd(range[1]);
 }
-function openCsv() {
-  if (!$("csvFrom").value) csvRange("lastMonth");
-  const t = document.querySelector(`input[name=csvType][value="${state.type}"]`);
+function openOut() {
+  if (!$("outFrom").value) outRange("lastMonth");
+  const t = document.querySelector(`input[name=outType][value="${state.type}"]`);
   if (t) t.checked = true;
-  $("csvErr").textContent = "";
-  $("csvMsg").textContent = "";
-  $("csvModal").classList.remove("hidden");
-  openLayer("csv");
+  const f = document.querySelector(`input[name=outFormat][value="${localStorage.getItem("yoyaku.outFormat") || "xlsx"}"]`);
+  if (f) f.checked = true;
+  $("outErr").textContent = "";
+  $("outMsg").textContent = "";
+  $("outModal").classList.remove("hidden");
+  openLayer("out");
 }
-function closeCsv(keepHistory = false) {
-  if ($("csvModal").classList.contains("hidden")) return;
-  $("csvModal").classList.add("hidden");
+function closeOut(keepHistory = false) {
+  if ($("outModal").classList.contains("hidden")) return;
+  $("outModal").classList.add("hidden");
   if (!keepHistory) closeLayer();
 }
-$("csvBtn").addEventListener("click", openCsv);
-$("csvCloseBtn").addEventListener("click", () => closeCsv());
-$("csvModal").addEventListener("mousedown", (e) => { if (e.target === $("csvModal")) closeCsv(); });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("csvModal").classList.contains("hidden")) closeCsv(); });
-document.querySelectorAll("[data-csv-range]").forEach((b) => b.addEventListener("click", () => csvRange(b.dataset.csvRange)));
+$("outBtn").addEventListener("click", openOut);
+$("outCloseBtn").addEventListener("click", () => closeOut());
+$("outModal").addEventListener("mousedown", (e) => { if (e.target === $("outModal")) closeOut(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("outModal").classList.contains("hidden")) closeOut(); });
+document.querySelectorAll("[data-out-range]").forEach((b) => b.addEventListener("click", () => outRange(b.dataset.outRange)));
 
+const WEEK = "日月火水木金土";
+const OUT_COLS = [
+  // [見出し, Excelでの列の幅]
+  ["日付", 12], ["曜日", 6], ["開始", 7], ["終了", 7], ["利用時間（分）", 9], ["種類", 9], ["アイテム", 44],
+  ["テキスト", 30], ["予約者", 12], ["団体", 12], ["業種", 12], ["相談事項", 20], ["備考", 30],
+];
+function outRows(list) {
+  return list.map((r) => {
+    const it = itemById(r.itemId);
+    return [
+      r.date.replace(/-/g, "/"), WEEK[weekday(r.date)], tm(r.start), tm(r.end), r.end - r.start,
+      it ? TYPE_LABEL[it.type || "room"] : "", it ? it.name : "（削除されたアイテム）",
+      r.text || "", r.name || "", r.org || "", r.industry || "", r.topic || "", r.note || "",
+    ];
+  });
+}
+function saveBlob(blob, filename) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
+// --- CSV ---
 const csvCell = (v) => {
   const s = String(v ?? "");
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
-$("csvRunBtn").addEventListener("click", async () => {
-  $("csvErr").textContent = "";
-  $("csvMsg").textContent = "";
-  const from = $("csvFrom").value, to = $("csvTo").value;
-  const type = document.querySelector("input[name=csvType]:checked")?.value || "all";
-  if (!from || !to) { $("csvErr").textContent = "期間を選んでください。"; return; }
-  if (from > to) { $("csvErr").textContent = "期間の始めと終わりが逆になっています。"; return; }
-  $("csvRunBtn").disabled = true;
+function makeCsv(rows) {
+  const lines = [OUT_COLS.map((c) => c[0]), ...rows].map((cols) => cols.map(csvCell).join(","));
+  // 先頭のBOMで、Excelで開いても文字化けしないようにする
+  return new Blob(["﻿" + lines.join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" });
+}
+
+// --- Excel（必要になったときだけ ExcelJS を読み込む） ---
+let excelJsLoading = null;
+function loadExcelJs() {
+  if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
+  excelJsLoading ||= new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = "lib/exceljs.min.js";
+    s.onload = () => resolve(window.ExcelJS);
+    s.onerror = () => { excelJsLoading = null; reject(new Error("Excelを作る部品を読み込めませんでした。通信状態を確認してください。")); };
+    document.head.appendChild(s);
+  });
+  return excelJsLoading;
+}
+async function makeXlsx(rows, list, { from, to, typeLabel }) {
+  const ExcelJS = await loadExcelJs();
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("予約一覧", {
+    views: [{ state: "frozen", ySplit: 4 }],
+    pageSetup: {
+      paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0,
+      horizontalCentered: true, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 },
+      printTitlesRow: "4:4",
+    },
+    headerFooter: { oddFooter: "&C&P / &N ページ" },
+  });
+  const N = OUT_COLS.length;
+  ws.columns = OUT_COLS.map(([, width]) => ({ width }));
+  const font = { name: "游ゴシック", size: 10 };
+
+  // 1〜2行目：表題と条件
+  ws.mergeCells(1, 1, 1, N);
+  ws.getCell(1, 1).value = state.settings.title;
+  ws.getCell(1, 1).font = { ...font, size: 14, bold: true };
+  ws.getRow(1).height = 24;
+  ws.mergeCells(2, 1, 2, N);
+  ws.getCell(2, 1).value = `予約一覧　　期間：${jpDate(from)} 〜 ${jpDate(to)}　　対象：${typeLabel}　　件数：${rows.length}件　　（${jpDate(ymd(new Date()))} 出力）`;
+  ws.getCell(2, 1).font = font;
+
+  // 4行目：見出し
+  const head = ws.getRow(4);
+  head.values = OUT_COLS.map((c) => c[0]);
+  head.height = 30;
+  const thin = { style: "thin", color: { argb: "FF999999" } };
+  const border = { top: thin, left: thin, bottom: thin, right: thin };
+  head.eachCell((c) => {
+    c.font = { ...font, bold: true, color: { argb: "FFFFFFFF" } };
+    c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF5B4A8B" } };
+    c.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
+    c.border = border;
+  });
+
+  // 5行目から：予約。日付が変わるごとに背景を白／薄い灰色で交互にして、日の区切りを見やすくする
+  const argb = (hex) => "FF" + String(hex).replace("#", "").toUpperCase();
+  let shade = true, prevDate = "";
+  rows.forEach((vals, i) => {
+    const r = list[i];
+    if (r.date !== prevDate) { shade = !shade; prevDate = r.date; }
+    const row = ws.getRow(5 + i);
+    row.values = vals;
+    row.eachCell({ includeEmpty: true }, (c, col) => {
+      if (col > N) return;
+      c.font = font;
+      c.border = border;
+      c.alignment = { vertical: "top", wrapText: col >= 7, horizontal: col === 5 ? "right" : col <= 6 ? "center" : "left" };
+      if (shade) c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF2F0F7" } };
+    });
+    const dow = weekday(r.date);
+    if (dow === 0 || holidayName(r.date)) row.getCell(2).font = { ...font, color: { argb: "FFC62828" } };
+    else if (dow === 6) row.getCell(2).font = { ...font, color: { argb: "FF1565C0" } };
+    // 団体の欄は、予約表と同じ色で塗る
+    const color = colorOf(r);
+    if (/^#[0-9a-f]{6}$/i.test(color)) {
+      const cell = row.getCell(10);
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: argb(color) } };
+      cell.font = { ...font, color: { argb: argb(textColorFor(color) === "#fff" ? "#ffffff" : "#222222") } };
+      cell.alignment = { vertical: "top", horizontal: "center" };
+    }
+  });
+  ws.autoFilter = { from: { row: 4, column: 1 }, to: { row: 4 + rows.length, column: N } };
+
+  const buf = await wb.xlsx.writeBuffer();
+  return new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+}
+
+$("outRunBtn").addEventListener("click", async () => {
+  $("outErr").textContent = "";
+  $("outMsg").textContent = "";
+  const from = $("outFrom").value, to = $("outTo").value;
+  const type = document.querySelector("input[name=outType]:checked")?.value || "all";
+  const format = document.querySelector("input[name=outFormat]:checked")?.value || "xlsx";
+  if (!from || !to) { $("outErr").textContent = "期間を選んでください。"; return; }
+  if (from > to) { $("outErr").textContent = "期間の始めと終わりが逆になっています。"; return; }
+  localStorage.setItem("yoyaku.outFormat", format);
+  $("outRunBtn").disabled = true;
+  $("outMsg").textContent = "作成中です…";
   try {
     const snap = await getDocs(query(collection(db, "reservations"), where("date", ">=", from), where("date", "<=", to)));
     const typeOrder = { room: 0, equip: 1 };
@@ -502,34 +624,22 @@ $("csvRunBtn").addEventListener("click", async () => {
       const it = itemById(id);
       return it ? (typeOrder[it.type || "room"] ?? 2) * 100000 + (it.order ?? 0) : 999999;
     };
-    const rows = snap.docs.map((d) => d.data())
+    const list = snap.docs.map((d) => d.data())
       .filter((r) => type === "all" || (itemById(r.itemId)?.type || "room") === type)
       .sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start || itemRank(a.itemId) - itemRank(b.itemId));
-    if (!rows.length) { $("csvErr").textContent = "この期間には予約がありません。"; return; }
-    const head = ["日付", "曜日", "開始時刻", "終了時刻", "利用時間（分）", "種類", "アイテム", "テキスト", "予約者", "団体", "業種", "相談事項", "備考"];
-    const lines = [head, ...rows.map((r) => {
-      const it = itemById(r.itemId);
-      return [
-        r.date.replace(/-/g, "/"), "日月火水木金土"[weekday(r.date)], tm(r.start), tm(r.end), r.end - r.start,
-        it ? TYPE_LABEL[it.type || "room"] : "", it ? it.name : "（削除されたアイテム）",
-        r.text, r.name, r.org, r.industry, r.topic, r.note,
-      ];
-    })].map((cols) => cols.map(csvCell).join(","));
-    // 先頭のBOMで、Excelで開いても文字化けしないようにする
-    const blob = new Blob(["\uFEFF" + lines.join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `予約一覧_${from}〜${to}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-    $("csvMsg").textContent = `${rows.length}件を保存しました。`;
+    if (!list.length) { $("outMsg").textContent = ""; $("outErr").textContent = "この期間には予約がありません。"; return; }
+    const rows = outRows(list);
+    const typeLabel = type === "all" ? "すべて" : TYPE_LABEL[type];
+    const base = `予約一覧_${from}〜${to}${type === "all" ? "" : "_" + typeLabel}`;
+    if (format === "csv") saveBlob(makeCsv(rows), base + ".csv");
+    else saveBlob(await makeXlsx(rows, list, { from, to, typeLabel }), base + ".xlsx");
+    $("outMsg").textContent = `${list.length}件を保存しました。`;
   } catch (err) {
     console.error(err);
-    $("csvErr").textContent = "保存できませんでした：" + errMsg(err);
+    $("outMsg").textContent = "";
+    $("outErr").textContent = "保存できませんでした：" + errMsg(err);
   } finally {
-    $("csvRunBtn").disabled = false;
+    $("outRunBtn").disabled = false;
   }
 });
 
@@ -736,8 +846,8 @@ window.addEventListener("popstate", () => {
     closeForm(true);
   } else if (!$("detailModal").classList.contains("hidden")) {
     closeDetail(true);
-  } else if (!$("csvModal").classList.contains("hidden")) {
-    closeCsv(true);
+  } else if (!$("outModal").classList.contains("hidden")) {
+    closeOut(true);
   } else if (layerOpen()) {
     history.replaceState(null, ""); // 「進む」で戻ってきたときは何も開かない
   }
