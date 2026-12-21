@@ -52,7 +52,7 @@ export const DEFAULT_SETTINGS = {
     { name: "あいち産業振興機構", color: "#ffff00", account: "kikou" },
     { name: "JETRO", color: "#00ff00", account: "jetro" },
   ],
-  industries: ["製造業", "卸売業", "小売業", "サービス業", "建設業"],
+  industries: ["製造業", "卸売業", "小売業", "サービス業", "建設業", "官公庁"],
   topics: ["貿易関連", "海外進出・投資関連", "企業紹介・情報提供他"],
   // 利用目的（相談室の予約のときだけ聞く）。detail: true の目的では、業種・相談事項・対象国も必須になる
   purposes: [

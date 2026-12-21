@@ -7,7 +7,7 @@ import {
   getFirestore, collection, doc, getDocs, onSnapshot, query, where, runTransaction, serverTimestamp, writeBatch,
   esc, ymd, parseYmd, addDays, jpDate, shortDate, weekday, holidayName, parseTime, hm, pad2, idToEmail, errMsg,
   normalizeSettings, textColorFor, ADMIN_ID, ID_DOMAIN, TYPE_LABEL, TYPES, typeRank, ORG_RENAME, loginIdOf, canEditRes, USER_ACCOUNTS,
-} from "./common.js?v=20261221j";
+} from "./common.js?v=20261221k";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);

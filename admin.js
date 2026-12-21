@@ -9,7 +9,7 @@ import {
   getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
   onSnapshot, query, where, writeBatch,
   esc, errMsg, normalizeSettings, ORG_RENAME, DEFAULT_SETTINGS, DEFAULT_ITEMS, OPTIONAL_FIELDS, TYPES, TYPE_LABEL, ADMIN_ID, USER_ACCOUNTS, ID_DOMAIN, makeSortable,
-} from "./common.js?v=20261221j";
+} from "./common.js?v=20261221k";
 
 const adminApp = initializeApp(firebaseConfig, "admin");
 const auth = initializeAuth(adminApp, { persistence: inMemoryPersistence });
@@ -66,6 +66,7 @@ async function start() {
   try { await migrateTypesOnce(); } catch (err) { console.warn(err); }
   try { await renameOrgsOnce(); } catch (err) { console.warn(err); }
   try { await linkAccountsOnce(); } catch (err) { console.warn(err); }
+  try { await addIndustryOnce(); } catch (err) { console.warn(err); }
   // 以前の初期タイトルのままなら、新しい名前に変える
   try {
     const t = (await getDoc(sref)).data()?.title;
@@ -367,6 +368,17 @@ async function linkAccountsOnce() {
   if (Array.isArray(d.orgs)) {
     patch.orgs = d.orgs.map((o) => ({ ...o, account: (o.account === "ken" ? "aichiken" : o.account) || USER_ACCOUNTS.find((a) => a.org === o.name)?.id || "" }));
   }
+  await setDoc(sref, patch, { merge: true });
+}
+
+// 業種（大分類）に「官公庁」を一度だけ足す（12/21）。消した後に戻らないよう、済んだかは settings.industriesV2 で判断。
+async function addIndustryOnce() {
+  const sref = doc(db, "settings", "main");
+  const snap = await getDoc(sref);
+  const d = snap.exists() ? snap.data() : {};
+  if (d.industriesV2) return;
+  const patch = { industriesV2: true };
+  if (Array.isArray(d.industries) && !d.industries.includes("官公庁")) patch.industries = [...d.industries, "官公庁"];
   await setDoc(sref, patch, { merge: true });
 }
 
