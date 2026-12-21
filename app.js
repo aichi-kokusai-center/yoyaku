@@ -231,6 +231,17 @@ $("modeTabs").addEventListener("click", (e) => {
 $("prevBtn").addEventListener("click", () => move(-1));
 $("nextBtn").addEventListener("click", () => move(1));
 $("todayBtn").addEventListener("click", () => { state.date = ymd(new Date()); changed(); });
+// キーボード：← → で前・次、T で今日（入力中や、画面を開いているときは働きません）
+document.addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+  if ($("mainView").classList.contains("hidden") || document.querySelector(".modal-bg:not(.hidden)")) return;
+  if (e.target.closest?.("input, select, textarea, [contenteditable]")) return;
+  if (e.key === "ArrowLeft") move(-1);
+  else if (e.key === "ArrowRight") move(1);
+  else if (e.key === "t" || e.key === "T") $("todayBtn").click();
+  else return;
+  e.preventDefault();
+});
 $("newBtn").addEventListener("click", () => {
   const it = state.view !== "list" ? currentItem() : null;
   openForm({ dates: [state.date], itemIds: it && !locked(it.id) ? [it.id] : [] });
@@ -246,6 +257,34 @@ function move(dir) {
   }
   changed();
 }
+// ---------------------------------------------------------------
+//  操作のお知らせ（画面の下に数秒だけ出る「予約しました」など）
+// ---------------------------------------------------------------
+let toastTimer = 0;
+function toast(msg) {
+  let el = $("toast");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "toast";
+    el.className = "toast";
+    el.setAttribute("role", "status");
+    document.body.appendChild(el);
+  }
+  el.textContent = "✓ " + msg;
+  el.classList.remove("show");
+  void el.offsetWidth; // 続けて出したときも、もう一度ふわっと出す
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+}
+// 保存した予約を、表の中で少しのあいだ光らせる（どこに入ったか分かるように）
+const flash = { ids: new Set(), until: 0 };
+function flashIds(ids) {
+  flash.ids = new Set(ids);
+  flash.until = Date.now() + 2500;
+}
+const flashCls = (r) => (Date.now() < flash.until && (flash.ids.has(r.id) || (r.spanId && flash.ids.has(r.spanId))) ? " flash" : "");
+
 function changed() {
   state.sideMonth = null; // 左のカレンダーを選んだ日の月に合わせる
   state.sidePicker = 0;
@@ -838,7 +877,7 @@ function renderDay(rows, headLabel, fromH = 0, toH = 24, W = calcHourW()) {
       const left = ((s - base) / 60) * W;
       const w = Math.max(((e - s) / 60) * W, 6);
       const st = styleOf(r);
-      html += `<div class="bar${st ? "" : " nocolor"}" data-id="${esc(r.id)}" title="${esc(tooltip(r))}" `
+      html += `<div class="bar${st ? "" : " nocolor"}${flashCls(r)}" data-id="${esc(r.id)}" title="${esc(tooltip(r))}" `
         + `style="left:${Math.min(left, width - 6)}px;width:${w}px;${st}">`
         + `<span class="bar-time">${barTime(r)}</span> ${esc(r.name)}${r.text ? "｜" + esc(r.text) : ""}</div>`;
     }
@@ -865,7 +904,7 @@ function renderWeek(items, days) {
       html += `<td class="week-cell${d === today ? " today-col" : ""}${locked(it.id) ? " locked" : ""}" data-item="${esc(it.id)}" data-day="${d}">`;
       for (const r of list) {
         const st = styleOf(r);
-        html += `<span class="chip${st ? "" : " nocolor"}" data-id="${esc(r.id)}" title="${esc(tooltip(r))}" style="${st}">`
+        html += `<span class="chip${st ? "" : " nocolor"}${flashCls(r)}" data-id="${esc(r.id)}" title="${esc(tooltip(r))}" style="${st}">`
           + `${barTime(r)} ${esc(r.name)}${r.text ? " " + esc(r.text) : ""}</span>`;
       }
       html += `</td>`;
@@ -899,7 +938,7 @@ function renderMonth(it, days) {
       + `${hol ? `<span class="hol-name">${esc(hol)}</span>` : ""}</div>`;
     for (const r of list) {
       const c = colorOf(r);
-      html += `<div class="cal-entry" data-id="${esc(r.id)}" title="${esc(tooltip(r))}">`
+      html += `<div class="cal-entry${flashCls(r)}" data-id="${esc(r.id)}" title="${esc(tooltip(r))}">`
         + `<i class="swatch${c ? "" : " none"}" style="${c ? `background:${esc(c)}` : ""}"></i>`
         + `<span class="cal-time">${calTime(r)}</span> ${esc(r.name)}<span class="cal-text">${r.name && r.text ? "｜" : ""}${esc(r.text || "")}</span></div>`;
     }
@@ -1094,6 +1133,10 @@ function delMsg(all) {
   const n = new Set(all.map((x) => x.spanId || x.id)).size;
   return n > 1 ? `${n}件の予約を削除します。よろしいですか？` : "この予約を削除します。よろしいですか？";
 }
+function delDone(all) {
+  const n = new Set(all.map((x) => x.spanId || x.id)).size;
+  return n > 1 ? `${n}件の予約を削除しました` : "予約を削除しました";
+}
 // keepHistory：履歴はそのままにする（戻るボタンで閉じたとき・続けて編集画面を開くとき）
 function closeDetail(keepHistory = false) {
   if ($("detailModal").classList.contains("hidden")) return;
@@ -1118,6 +1161,7 @@ $("detailDelBtn").addEventListener("click", async () => {
     if (r.spanId) all.splice(0, 1, ...(await spanPieces(r)));
     await saveTx({ deletes: all.map((x) => ({ id: x.id, data: x })) });
     closeDetail();
+    toast(delDone(all));
   } catch (ex) {
     console.error(ex);
     $("detailErr").textContent = "削除できませんでした：" + errMsg(ex);
@@ -1442,7 +1486,10 @@ $("colorList").addEventListener("change", (e) => {
 // --- 保存 ---
 $("resForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const err = (m) => { $("formErr").textContent = m; };
+  const err = (m) => {
+    $("formErr").textContent = m;
+    if (m) $("formErr").scrollIntoView({ block: "center", behavior: "smooth" });
+  };
   const dates = [...form.dates].sort();
   const itemIds = [...form.itemIds];
   const start = parseTime($("fStart").value);
@@ -1486,6 +1533,7 @@ $("resForm").addEventListener("submit", async (e) => {
   };
 
   $("okBtn").disabled = true;
+  $("okBtn").textContent = "保存中…";
   err("");
   const newId = () => doc(collection(db, "reservations")).id;
   const span = pieces ? { sd: dates[0], s: start, ed: $("fEndDate").value, e: end } : null;
@@ -1497,6 +1545,7 @@ $("resForm").addEventListener("submit", async (e) => {
       const old = form.edit;
       if (!pieces && !old.spanId) {
         await saveTx({ update: { id: old.id, old, data: { ...base, date: dates[0], itemId: itemIds[0] } } });
+        flashIds([old.id]);
       } else {
         // 日をまたぐ予約の変更：前の分（全部の日）を消して、新しく分け直して登録
         const olds = await spanPieces(old);
@@ -1506,7 +1555,9 @@ $("resForm").addEventListener("submit", async (e) => {
           id: newId(), data: { ...base, ...keep, ...p, itemId: itemIds[0], spanId, span },
         }));
         await saveTx({ creates, deletes: olds.map((x) => ({ id: x.id, data: x })), mustExist: old.id });
+        flashIds(creates.map((c) => c.id));
       }
+      toast("予約を変更しました");
     } else {
       const groupId = dates.length * itemIds.length > 1 ? newId() : "";
       const creates = [];
@@ -1519,12 +1570,18 @@ $("resForm").addEventListener("submit", async (e) => {
         }
       }
       await saveTx({ creates });
+      flashIds(creates.map((c) => c.id));
+      const n = new Set(creates.map((c) => c.data.spanId || c.id)).size;
+      toast(n > 1 ? `${n}件の予約を登録しました` : "予約を登録しました");
     }
     closeForm();
+    render();
   } catch (ex) {
     console.error(ex);
     err(ex.conflict ? ex.message : "保存できませんでした：" + errMsg(ex));
+  } finally {
     $("okBtn").disabled = false;
+    $("okBtn").textContent = "OK";
   }
 });
 
@@ -1537,6 +1594,7 @@ $("deleteBtn").addEventListener("click", async () => {
     if (r.spanId) all.splice(0, 1, ...(await spanPieces(r)));
     await saveTx({ deletes: all.map((x) => ({ id: x.id, data: x })) });
     closeForm();
+    toast(delDone(all));
   } catch (ex) {
     console.error(ex);
     $("formErr").textContent = "削除できませんでした：" + errMsg(ex);

@@ -433,3 +433,120 @@ body:has(.drag-ghost), body:has(.drag-ghost) * { cursor: grabbing !important; }
 .span-row { margin-top: 6px; }
 .span-row label { cursor: pointer; }
 #fEndDate { font-size: 14px; padding: 3px 4px; }
+
+/* =====================================================================
+   見た目と操作感の調整（2026-12-21）
+   ===================================================================== */
+:root { --accent: #5b4a8b; --accent-dark: #4a3b76; --accent-soft: #ece8f5; --ring: rgba(91,74,139,.35); }
+
+/* ヘッダー：少し立体的に */
+.header { background: linear-gradient(90deg, #54437f, #6a57a0); box-shadow: 0 2px 6px rgba(40,25,80,.18); position: relative; z-index: 5; }
+.header h1 { letter-spacing: .02em; }
+
+/* ボタン：角を少し丸く、押したときの手ごたえ、キーボード操作の枠 */
+.btn, .view-tabs button, .header a, .header button.link, .side-cal td, .side-cal .month-title, .admin-nav button {
+  transition: background-color .12s, color .12s, border-color .12s, box-shadow .12s, transform .06s;
+}
+.btn { border-radius: 6px; }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn.primary { box-shadow: 0 1px 3px rgba(60,40,110,.3); }
+.btn.primary:hover { box-shadow: 0 2px 6px rgba(60,40,110,.35); }
+.toolbar .group .btn:first-child { border-radius: 6px 0 0 6px; }
+.toolbar .group .btn:last-child { border-radius: 0 6px 6px 0; }
+.toolbar .group .btn + .btn { margin-left: -1px; }
+.btn:focus-visible, .view-tabs button:focus-visible, .side-cal td:focus-visible,
+input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: none; box-shadow: 0 0 0 3px var(--ring);
+}
+input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
+
+/* 入力欄：白地にして、選んでいる欄を紫の枠で */
+.form-table input[type=text], .form-table textarea, .form-table select, .form-table input[type=date] {
+  background: #fff; border: 1px solid #b3abc9; border-radius: 4px; padding: 5px 7px;
+  transition: border-color .12s, box-shadow .12s;
+}
+.form-table input[type=text]:focus, .form-table textarea:focus, .form-table select:focus, .form-table input[type=date]:focus {
+  border-color: var(--accent); box-shadow: 0 0 0 3px var(--ring); outline: none;
+}
+.form-table th, .form-table td { border-color: #cfc8de; }
+.form-table th { background: linear-gradient(90deg, #ddd5ee, #f4f1fa); color: #2f2456; }
+.form-table th.custom { background: linear-gradient(90deg, #f8c7c0, #fdeeea); }
+
+/* ログイン画面 */
+.login-box { border: none; border-top: 4px solid var(--accent); border-radius: 10px; box-shadow: 0 8px 30px rgba(50,30,100,.12); }
+.login-box input { border-color: #b3abc9; border-radius: 5px; padding: 8px 10px; }
+.login-box input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--ring); outline: none; }
+.login-box h2 { background: var(--accent-soft); color: #2f2456; font-weight: bold; font-size: 17px; }
+.login-box .btn.primary { width: 100%; justify-content: center; padding: 9px 12px; font-size: 15px; }
+
+/* 左のカレンダー */
+.side-cal td { border-color: #f0edf5; border-radius: 0; }
+.side-cal td.sel { box-shadow: inset 0 0 0 2px #3c2f66; }
+
+/* 予約表 */
+.chart { box-shadow: 0 1px 4px rgba(40,25,80,.08); }
+.chart tbody tr:hover > .item-head { background: #ddd5ef; }
+.chart tbody tr.sat-row:hover > .item-head { background: #c8d3f5; }
+.chart tbody tr.sun-row:hover > .item-head { background: #f5c4c4; }
+.chart tbody tr:hover > .lane-cell .lane { box-shadow: inset 0 0 0 9999px rgba(91,74,139,.045); }
+.lane .bar { border-radius: 4px; border-color: rgba(0,0,0,.28); transition: box-shadow .12s, transform .12s; }
+.lane .bar:hover { outline: none; z-index: 2; transform: translateY(-1px); box-shadow: 0 0 0 2px #2f2456, 0 4px 10px rgba(0,0,0,.25); }
+.chip { border-radius: 4px; transition: box-shadow .12s; }
+.chip:hover { outline: none; box-shadow: 0 0 0 2px #2f2456; }
+.lane .sel-box { border-radius: 4px; box-shadow: 0 2px 8px rgba(60,40,110,.25); }
+.now-line::before {
+  content: ""; position: absolute; top: -1px; left: -5px; width: 8px; height: 8px; border-radius: 50%; background: #e53935;
+}
+
+/* 保存した予約を少しのあいだ光らせる */
+@keyframes flash-ring {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255,193,7,0); }
+  30%, 70% { box-shadow: 0 0 0 4px rgba(255,193,7,.95), 0 0 14px rgba(255,170,0,.8); }
+}
+.lane .bar.flash, .chip.flash, .cal-entry.flash { animation: flash-ring 1.2s ease-in-out 2; z-index: 2; }
+
+/* 予約フォームなどの画面：ふわっと出す、ボタンは下に固定（長いフォームでもすぐ押せる） */
+@keyframes modal-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes modal-pop { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: none; } }
+.modal-bg:not(.hidden) { animation: modal-fade .15s ease-out; }
+.modal-bg:not(.hidden) .modal { animation: modal-pop .18s ease-out; }
+.modal-bg { background: rgba(30,20,60,.4); }
+.modal { border-radius: 10px; box-shadow: 0 12px 40px rgba(30,20,60,.3); }
+.modal h2 { border-bottom: 3px solid var(--accent); }
+.modal .buttons {
+  position: sticky; bottom: -24px; z-index: 5; background: #fff;
+  margin: 14px -20px -18px; padding: 12px 20px 14px; border-top: 1px solid #e6e1f1; border-radius: 0 0 10px 10px;
+}
+#formErr:not(:empty), #detailErr:not(:empty), #outErr:not(:empty) { background: #fdecec; border: 1px solid #f3b8b8; border-radius: 6px; padding: 8px 12px; }
+
+/* アイテムの選択：広い画面では2列にして短く */
+@media (min-width: 760px) {
+  #itemPanel > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 18px; }
+  #itemPanel > div > b { grid-column: 1 / -1; margin-bottom: 2px; }
+}
+.pick-panel label { border-radius: 4px; padding: 3px 6px; }
+.pick-panel label:not(.disabled):hover { background: #eee8f8; }
+.pick-panel label:has(input:checked) { background: #e3dcf3; font-weight: bold; color: #2f2456; }
+.color-list label { border-radius: 4px; padding: 3px 6px; }
+.color-list label:hover { background: #f3f0f8; }
+.color-list label:has(input:checked) { background: #e3dcf3; font-weight: bold; }
+
+/* お知らせ（画面の下に数秒だけ） */
+.toast {
+  position: fixed; left: 50%; bottom: 28px; z-index: 300; transform: translate(-50%, 20px);
+  background: #2f2456; color: #fff; padding: 10px 22px; border-radius: 999px; font-weight: bold;
+  box-shadow: 0 8px 24px rgba(30,20,60,.35); opacity: 0; pointer-events: none;
+  transition: opacity .2s, transform .2s;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+@media (max-width: 700px) {
+  .modal { border-radius: 0; }
+  .modal .buttons { bottom: 0; margin: 14px -12px -12px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); border-radius: 0; }
+  .toast { bottom: 18px; max-width: calc(100% - 24px); }
+}
+@media print { .toast { display: none !important; } }
+/* 動きを減らす設定のパソコンでは、アニメーションを止める */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
