@@ -1,7 +1,7 @@
 // デモ版用：ログインのまね（本番のアカウントには一切接続しません）
-// ID「ken」「kikou」「jetro」（団体ごとの利用者）または「admin」（管理者）なら、パスワードは何でもログインできます。
+// ID「aichiken」「kikou」「jetro」（団体ごとの利用者）または「admin」（管理者）なら、パスワードは何でもログインできます。
 const KEY = "demo.auth";
-const OK = ["jetro@yoyaku.invalid", "ken@yoyaku.invalid", "kikou@yoyaku.invalid", "admin@yoyaku.invalid"];
+const OK = ["jetro@yoyaku.invalid", "aichiken@yoyaku.invalid", "kikou@yoyaku.invalid", "admin@yoyaku.invalid"];
 const userOf = (email) => (email ? { email, uid: "demo-" + email.split("@")[0] } : null);
 
 export const browserLocalPersistence = { type: "LOCAL" };

@@ -3,7 +3,7 @@
 // タブを閉じるか「最初の状態に戻す」を押すと、架空データの状態に戻ります。
 import { makeSeed } from "./seed.js";
 
-const KEY = "demo.db.v2"; // データの形を変えたら番号を上げる（古いデモデータを使わないため）
+const KEY = "demo.db.v3"; // データの形を変えたら番号を上げる（古いデモデータを使わないため）
 let store = null;           // { コレクション名: { ID: データ } }
 const watchers = new Set(); // onSnapshot の登録
 

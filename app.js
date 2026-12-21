@@ -7,7 +7,7 @@ import {
   getFirestore, collection, doc, getDocs, onSnapshot, query, where, runTransaction, serverTimestamp, writeBatch,
   esc, ymd, parseYmd, addDays, jpDate, shortDate, weekday, holidayName, parseTime, hm, pad2, idToEmail, errMsg,
   normalizeSettings, textColorFor, ADMIN_ID, ID_DOMAIN, TYPE_LABEL, TYPES, typeRank, ORG_RENAME, loginIdOf, canEditRes, USER_ACCOUNTS,
-} from "./common.js?v=20261221i";
+} from "./common.js?v=20261221j";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -33,7 +33,7 @@ const state = {
   needScroll: true,    // 日表示で、最初の時間帯までスクロールするか
   printing: false,
   isAdmin: false,      // 管理者のIDでログインしているか
-  me: "",              // ログインしているID（ken / kikou / jetro / admin）
+  me: "",              // ログインしているID（aichiken / kikou / jetro / admin）
 };
 
 // ---------------------------------------------------------------

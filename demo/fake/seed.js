@@ -1,7 +1,7 @@
 // デモ版用：最初に入っている架空の予約データを作ります
 // 会社名・人名・予定はすべて架空のものです。日付は「開いた日」を基準に、
 // 約2か月前〜1か月先の平日に入ります（毎回同じ並びになるよう乱数を固定）。
-import { DEFAULT_SETTINGS, DEFAULT_ITEMS, ymd, addDays, holidayName } from "../../common.js?v=20261221i";
+import { DEFAULT_SETTINGS, DEFAULT_ITEMS, ymd, addDays, holidayName } from "../../common.js?v=20261221j";
 
 const COMPANIES = [
   "架空商事株式会社", "サンプル精機株式会社", "テスト食品株式会社", "ダミー電子株式会社",
@@ -23,7 +23,7 @@ function rng(seed) { // 毎回同じ乱数（mulberry32）
 export function makeSeed() {
   const rand = rng(20261216);
   const pick = (a) => a[Math.floor(rand() * a.length)];
-  const settings = { ...structuredClone(DEFAULT_SETTINGS), title: "【デモ版】" + DEFAULT_SETTINGS.title, itemsSeeded: true, typesV2: true, orgsV2: true, accountsV1: true, adminOnlyItems: [] };
+  const settings = { ...structuredClone(DEFAULT_SETTINGS), title: "【デモ版】" + DEFAULT_SETTINGS.title, itemsSeeded: true, typesV2: true, orgsV2: true, accountsV2: true, adminOnlyItems: [] };
   const items = {};
   const ids = { room: [], equip: [], other: [] };
   DEFAULT_ITEMS.forEach((it, i) => {

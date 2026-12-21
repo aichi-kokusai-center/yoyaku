@@ -9,7 +9,7 @@ import {
   getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
   onSnapshot, query, where, writeBatch,
   esc, errMsg, normalizeSettings, ORG_RENAME, DEFAULT_SETTINGS, DEFAULT_ITEMS, OPTIONAL_FIELDS, TYPES, TYPE_LABEL, ADMIN_ID, USER_ACCOUNTS, ID_DOMAIN, makeSortable,
-} from "./common.js?v=20261221i";
+} from "./common.js?v=20261221j";
 
 const adminApp = initializeApp(firebaseConfig, "admin");
 const auth = initializeAuth(adminApp, { persistence: inMemoryPersistence });
@@ -356,15 +356,16 @@ async function renameOrgsOnce() {
   await setDoc(sref, patch, { merge: true });
 }
 
-// 団体と予約表のID（ken・kikou・jetro）を一度だけ結び付ける（団体名で判断）。済んだかは settings.accountsV1 で判断。
+// 団体と予約表のID（aichiken・kikou・jetro）を一度だけ結び付ける（団体名で判断）。済んだかは settings.accountsV2 で判断。
+// （最初の案の ken は aichiken に読み替え）
 async function linkAccountsOnce() {
   const sref = doc(db, "settings", "main");
   const snap = await getDoc(sref);
   const d = snap.exists() ? snap.data() : {};
-  if (d.accountsV1) return;
-  const patch = { accountsV1: true };
+  if (d.accountsV2) return;
+  const patch = { accountsV2: true };
   if (Array.isArray(d.orgs)) {
-    patch.orgs = d.orgs.map((o) => ({ ...o, account: o.account || USER_ACCOUNTS.find((a) => a.org === o.name)?.id || "" }));
+    patch.orgs = d.orgs.map((o) => ({ ...o, account: (o.account === "ken" ? "aichiken" : o.account) || USER_ACCOUNTS.find((a) => a.org === o.name)?.id || "" }));
   }
   await setDoc(sref, patch, { merge: true });
 }

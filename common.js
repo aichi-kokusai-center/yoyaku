@@ -29,7 +29,7 @@ export const ADMIN_ID = "admin";
 // 自分のIDで登録した予約と、自分の団体の色の予約は、変更・削除できます。
 // ※ID を変えるときは、Firebase のアカウントとルール（firestore.rules）も合わせて変えてください。
 export const USER_ACCOUNTS = [
-  { id: "ken", org: "愛知県" },
+  { id: "aichiken", org: "愛知県" },
   { id: "kikou", org: "あいち産業振興機構" },
   { id: "jetro", org: "JETRO" },
 ];
@@ -48,7 +48,7 @@ export const DEFAULT_SETTINGS = {
   startHour: 8,
   endHour: 20,
   orgs: [
-    { name: "愛知県", color: "#ff0000", account: "ken" },
+    { name: "愛知県", color: "#ff0000", account: "aichiken" },
     { name: "あいち産業振興機構", color: "#ffff00", account: "kikou" },
     { name: "JETRO", color: "#00ff00", account: "jetro" },
   ],
