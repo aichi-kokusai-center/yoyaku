@@ -23,7 +23,7 @@ function rng(seed) { // 毎回同じ乱数（mulberry32）
 export function makeSeed() {
   const rand = rng(20261216);
   const pick = (a) => a[Math.floor(rand() * a.length)];
-  const settings = { ...structuredClone(DEFAULT_SETTINGS), title: "【デモ版】" + DEFAULT_SETTINGS.title, itemsSeeded: true, typesV2: true, adminOnlyItems: [] };
+  const settings = { ...structuredClone(DEFAULT_SETTINGS), title: "【デモ版】" + DEFAULT_SETTINGS.title, itemsSeeded: true, typesV2: true, orgsV2: true, adminOnlyItems: [] };
   const items = {};
   const ids = { room: [], equip: [], other: [] };
   DEFAULT_ITEMS.forEach((it, i) => {

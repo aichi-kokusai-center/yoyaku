@@ -53,6 +53,8 @@ button { cursor: pointer; }
 .login-box label.check-line { display: flex; align-items: center; gap: 6px; margin-top: 14px; cursor: pointer; }
 .login-box label.check-line input { width: auto; }
 .note { color: #555; font-size: 12px; margin-top: 10px; }
+.note-list { padding-left: 1.4em; margin-bottom: 0; }
+.note-list li { margin: 2px 0; }
 .error { color: #c62828; margin-top: 10px; white-space: pre-wrap; }
 .ok-msg { color: #2e7d32; margin-top: 10px; }
 

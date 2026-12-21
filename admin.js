@@ -8,7 +8,7 @@ import {
   signInWithEmailAndPassword, signOut, updatePassword, reauthenticateWithCredential, EmailAuthProvider,
   getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
   onSnapshot, query, where, writeBatch,
-  esc, errMsg, normalizeSettings, DEFAULT_SETTINGS, DEFAULT_ITEMS, OPTIONAL_FIELDS, TYPES, TYPE_LABEL, ADMIN_ID, USER_ID, ID_DOMAIN, makeSortable,
+  esc, errMsg, normalizeSettings, ORG_RENAME, DEFAULT_SETTINGS, DEFAULT_ITEMS, OPTIONAL_FIELDS, TYPES, TYPE_LABEL, ADMIN_ID, USER_ID, ID_DOMAIN, makeSortable,
 } from "./common.js";
 
 const adminApp = initializeApp(firebaseConfig, "admin");
@@ -65,6 +65,7 @@ async function start() {
 
   try { await seedItemsOnce(); } catch (err) { console.warn(err); }
   try { await migrateTypesOnce(); } catch (err) { console.warn(err); }
+  try { await renameOrgsOnce(); } catch (err) { console.warn(err); }
   // 以前の初期タイトルのままなら、新しい名前に変える
   try {
     const t = (await getDoc(sref)).data()?.title;
@@ -339,6 +340,17 @@ async function migrateTypesOnce() {
   batch.set(sref, { typesV2: true }, { merge: true });
   await batch.commit();
   if (moved) $("initMsg").textContent += `アイテムの分類を「会議室・備品・その他」に振り分けました（${moved}件）。違っていれば「アイテム」の種別で直してください。`;
+}
+
+// 団体名を「県→愛知県」「あいち機構→あいち産業振興機構」に一度だけ変える（色はそのまま）。済んだかは settings.orgsV2 で判断。
+async function renameOrgsOnce() {
+  const sref = doc(db, "settings", "main");
+  const snap = await getDoc(sref);
+  const d = snap.exists() ? snap.data() : {};
+  if (d.orgsV2) return;
+  const patch = { orgsV2: true };
+  if (Array.isArray(d.orgs)) patch.orgs = d.orgs.map((o) => ({ ...o, name: ORG_RENAME[o.name] || o.name }));
+  await setDoc(sref, patch, { merge: true });
 }
 
 // ---------------- 設定の表示 ----------------

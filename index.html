@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>あいち国際ビジネス支援センター 相談室・設備予約表</title>
-  <link rel="stylesheet" href="style.css?v=20261221c">
+  <link rel="stylesheet" href="style.css?v=20261221d">
 </head>
 <body>
   <div class="header">
@@ -216,15 +216,15 @@
               <div class="hint hidden" id="purposeHint">この利用目的では、業種・相談事項・対象国も必須です。</div>
             </td>
           </tr>
-          <tr>
+          <tr data-detail>
             <th class="custom">業種（大分類）<span class="req hidden" data-req="industry">必須</span></th>
             <td><select id="fIndustry"></select></td>
           </tr>
-          <tr>
+          <tr data-detail>
             <th class="custom">相談事項<span class="req hidden" data-req="topic">必須</span></th>
             <td><select id="fTopic"></select></td>
           </tr>
-          <tr>
+          <tr data-detail>
             <th class="custom">対象国<span class="req hidden" data-req="country">必須</span></th>
             <td><input type="text" id="fCountry" maxlength="50" style="width:200px" placeholder="例：ベトナム">
               <span class="hint">複数のときは「、」で区切って入力してください。</span></td>
@@ -246,6 +246,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=20261221c"></script>
+  <script type="module" src="app.js?v=20261221d"></script>
 </body>
 </html>

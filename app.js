@@ -6,7 +6,7 @@ import {
   setPersistence, browserLocalPersistence, browserSessionPersistence,
   getFirestore, collection, doc, getDocs, onSnapshot, query, where, runTransaction, serverTimestamp, writeBatch,
   esc, ymd, parseYmd, addDays, jpDate, shortDate, weekday, holidayName, parseTime, hm, pad2, idToEmail, errMsg,
-  normalizeSettings, textColorFor, ADMIN_ID, ID_DOMAIN, TYPE_LABEL, TYPES, typeRank,
+  normalizeSettings, textColorFor, ADMIN_ID, ID_DOMAIN, TYPE_LABEL, TYPES, typeRank, ORG_RENAME,
 } from "./common.js";
 
 const app = initializeApp(firebaseConfig);
@@ -323,8 +323,13 @@ function visibleItems() {
   if (state.type === "all") return sortedItems();
   return state.items.filter((i) => (i.type || "room") === state.type);
 }
+// 予約の団体名（以前の名前で登録した予約は、新しい名前にして返す）
+function orgOf(r) {
+  const n = r?.org || "";
+  return ORG_RENAME[n] && !state.settings.orgs.some((o) => o.name === n) ? ORG_RENAME[n] : n;
+}
 function colorOf(r) {
-  const org = state.settings.orgs.find((o) => o.name === r.org);
+  const org = state.settings.orgs.find((o) => o.name === orgOf(r));
   return org ? org.color : r.color || "";
 }
 function styleOf(r) {
@@ -394,7 +399,7 @@ function tooltip(r) {
     `アイテム：${it ? it.name : "（削除されたアイテム）"}`,
     r.text && `テキスト：${r.text}`,
     `予約者：${r.name}`,
-    r.org && `団体：${r.org}`,
+    r.org && `団体：${orgOf(r)}`,
     r.purpose && `利用目的：${r.purpose}`,
     r.industry && `業種：${r.industry}`,
     r.topic && `相談事項：${r.topic}`,
@@ -674,7 +679,7 @@ function outRows(list) {
     return [
       r.date.replace(/-/g, "/"), WEEK[weekday(r.date)], tm(r.start), tm(r.end), r.end - r.start,
       it ? TYPE_LABEL[it.type || "room"] : "", it ? it.name : "（削除されたアイテム）",
-      r.text || "", r.name || "", r.org || "", r.purpose || "", r.industry || "", r.topic || "", r.country || "", r.note || "",
+      r.text || "", r.name || "", orgOf(r), r.purpose || "", r.industry || "", r.topic || "", r.country || "", r.note || "",
     ];
   });
 }
@@ -1094,7 +1099,7 @@ async function openDetail(r) {
     row("対象アイテム", esc(it ? it.name : "（削除されたアイテム）")),
     row("テキスト", esc(r.text)),
     row("予約者（登録者）", esc(r.name)),
-    row("色（団体）", r.org ? `<i class="swatch" style="background:${esc(c)}"></i> ${esc(r.org)}` : ""),
+    row("色（団体）", r.org ? `<i class="swatch" style="background:${esc(c)}"></i> ${esc(orgOf(r))}` : ""),
     ...(r.purpose || (it && (it.type || "room") === "room") ? [row("利用目的", esc(r.purpose))] : []),
     row("業種（大分類）", esc(r.industry)),
     row("相談事項", esc(r.topic)),
@@ -1285,12 +1290,13 @@ async function openForm({ edit = null, dates = [], itemIds = [], start = null, e
   const sp = edit?.span || null;
   form.dates = new Set(edit ? [sp ? sp.sd : edit.date] : dates);
   form.itemIds = new Set(edit ? [edit.itemId] : itemIds.filter(Boolean));
-  form.org = edit ? edit.org || "" : "";
+  form.org = edit ? orgOf(edit) : "";
   form.color = edit ? edit.color || "" : "";
   form.purpose = edit ? edit.purpose || "" : "";
   if (!edit) {
     // 前回選んだ団体を最初から選んでおく
-    const last = state.settings.orgs.find((o) => o.name === localStorage.getItem("yoyaku.org"));
+    const prev = localStorage.getItem("yoyaku.org");
+    const last = state.settings.orgs.find((o) => o.name === prev) || state.settings.orgs.find((o) => o.name === ORG_RENAME[prev]);
     if (last) { form.org = last.name; form.color = last.color; }
   }
   form.calMonth = parseYmd(edit ? edit.date : dates[0] || state.date);
@@ -1496,6 +1502,7 @@ function purposeNeedsDetail() {
 }
 const DETAIL_KEYS = ["industry", "topic", "country"];
 function isRequired(k) {
+  if (DETAIL_KEYS.includes(k) && !detailShown()) return false;
   return !!state.settings.required[k] || (DETAIL_KEYS.includes(k) && purposeNeedsDetail());
 }
 function renderPurposeList() {
@@ -1505,8 +1512,11 @@ function renderPurposeList() {
     `<label><input type="radio" name="purpose" value="${esc(n)}"${form.purpose === n ? " checked" : ""}> ${esc(n)}</label>`).join("");
   updatePurposeUi();
 }
+// 会議室の予約では、業種・相談事項・対象国は「必須になる利用目的」を選んだときだけ表示する
+const detailShown = () => !formHasRoom() || purposeNeedsDetail();
 function updatePurposeUi() {
   $("purposeRow").classList.toggle("hidden", !formHasRoom());
+  document.querySelectorAll("#resForm [data-detail]").forEach((el) => el.classList.toggle("hidden", !detailShown()));
   document.querySelectorAll("#resForm [data-req]").forEach((el) => el.classList.toggle("hidden", !isRequired(el.dataset.req)));
   $("purposeHint").classList.toggle("hidden", !purposeNeedsDetail());
 }
@@ -1551,7 +1561,12 @@ $("resForm").addEventListener("submit", async (e) => {
   if (!form.org) return err("色（団体）を選んでください。");
   const hasRoom = formHasRoom();
   if (hasRoom && !form.purpose) return err("会議室の予約では、利用目的を選んでください。");
-  const vals = { text: $("fText").value.trim(), name, industry: $("fIndustry").value, topic: $("fTopic").value, country: $("fCountry").value.trim(), note: $("fNote").value.trim() };
+  const showDetail = detailShown();
+  const vals = {
+    text: $("fText").value.trim(), name, note: $("fNote").value.trim(),
+    // 表示していない業種・相談事項・対象国は保存しない
+    industry: showDetail ? $("fIndustry").value : "", topic: showDetail ? $("fTopic").value : "", country: showDetail ? $("fCountry").value.trim() : "",
+  };
   const LABEL = { text: "テキスト", name: "予約者（登録者）", industry: "業種（大分類）", topic: "相談事項", country: "対象国", note: "備考" };
   for (const k of Object.keys(LABEL)) {
     if (!isRequired(k) || vals[k]) continue;
@@ -1567,7 +1582,7 @@ $("resForm").addEventListener("submit", async (e) => {
     start, end, name,
     text: $("fText").value.trim(),
     org: form.org, color: form.color,
-    industry: $("fIndustry").value, topic: $("fTopic").value,
+    industry: vals.industry, topic: vals.topic,
     country: vals.country,
     note: $("fNote").value.trim(),
   };

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>予約表 管理画面</title>
-  <link rel="stylesheet" href="style.css?v=20261221c">
+  <link rel="stylesheet" href="style.css?v=20261221d">
 </head>
 <body>
   <div class="header">
@@ -52,7 +52,12 @@
         <button class="btn" type="submit">一覧に追加</button>
       </form>
       <div class="error" id="itemErr"></div>
-      <div class="note">「会議室」のアイテムを予約するときは、「利用目的」が必須になります。<br>名前・種別の変更、追加、削除のあとは「アイテムの設定を保存」を押してください。<br>「管理者のみ」にチェックしたアイテムは、予約表に管理者のID（admin）でログインした人だけが予約・変更・削除できます。利用者のIDでは見るだけになります（予約表では🔒が付きます）。<br>表示の順番は、左端の「☰」をつかんで上下にドラッグすると変更できます。</div>
+      <ul class="note note-list">
+        <li>名前・種別の変更、追加、削除のあとは「アイテムの設定を保存」を押してください。</li>
+        <li>表示の順番は、左端の「☰」をつかんで上下にドラッグすると変更できます。</li>
+        <li>「会議室」のアイテムを予約するときは、「利用目的」が必須になります。</li>
+        <li>「管理者のみ」にチェックしたアイテムは、予約表に管理者のID（admin）でログインした人だけが予約・変更・削除できます。利用者のIDでは見るだけになります（予約表では🔒が付きます）。</li>
+      </ul>
       <div class="form-line"><button class="btn primary" id="saveItemsBtn" type="button">アイテムの設定を保存</button><span class="ok-msg" id="itemMsg"></span></div>
     </div>
 
@@ -155,6 +160,6 @@
     </div>
   </div>
 
-  <script type="module" src="admin.js?v=20261221c"></script>
+  <script type="module" src="admin.js?v=20261221d"></script>
 </body>
 </html>

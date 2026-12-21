@@ -33,8 +33,8 @@ export const DEFAULT_SETTINGS = {
   startHour: 8,
   endHour: 20,
   orgs: [
-    { name: "県", color: "#ff0000" },
-    { name: "あいち機構", color: "#ffff00" },
+    { name: "愛知県", color: "#ff0000" },
+    { name: "あいち産業振興機構", color: "#ffff00" },
     { name: "JETRO", color: "#00ff00" },
   ],
   industries: ["製造業", "卸売業", "小売業", "サービス業", "建設業"],
@@ -56,6 +56,9 @@ export const OPTIONAL_FIELDS = [
 
 // アイテムの分類（予約表のタブ・管理画面・出力で使う順番）
 export const TYPES = ["room", "equip", "other"];
+
+// 団体名の変更（12/21）：以前の名前で登録した予約も、新しい名前で表示・出力する
+export const ORG_RENAME = { "県": "愛知県", "あいち機構": "あいち産業振興機構" };
 export const TYPE_LABEL = { room: "会議室", equip: "備品", other: "その他" };
 // 分類の並び順（並べ替え用）
 export const typeRank = (t) => { const i = TYPES.indexOf(t || "room"); return i < 0 ? TYPES.length : i; };
