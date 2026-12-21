@@ -9,7 +9,7 @@ import {
   getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
   onSnapshot, query, where, writeBatch,
   esc, errMsg, normalizeSettings, ORG_RENAME, DEFAULT_SETTINGS, DEFAULT_ITEMS, OPTIONAL_FIELDS, TYPES, TYPE_LABEL, ADMIN_ID, USER_ID, ID_DOMAIN, makeSortable,
-} from "./common.js?v=20261221g";
+} from "./common.js?v=20261221h";
 
 const adminApp = initializeApp(firebaseConfig, "admin");
 const auth = initializeAuth(adminApp, { persistence: inMemoryPersistence });
@@ -324,7 +324,10 @@ async function seedItemsOnce() {
 // 分類を「相談室・ジェトロ」から「相談室・備品・その他」に変えたときの、一度だけの振り分け（12/21）。
 // 以前「ジェトロ」だったアイテムのうち、初期一覧で相談室・その他にしたものを移す。
 // それ以外はそのまま（相談室はそのまま、ジェトロ→備品）。済んだかは settings.typesV2 で判断。
+let typesMigrating = false;
 async function migrateTypesOnce() {
+  if (typesMigrating) return; // ログイン処理が2回続けて走ったときに、2回行わない
+  typesMigrating = true;
   const sref = doc(db, "settings", "main");
   const snap = await getDoc(sref);
   if (snap.exists() && snap.data().typesV2) return;
@@ -339,7 +342,7 @@ async function migrateTypesOnce() {
   });
   batch.set(sref, { typesV2: true }, { merge: true });
   await batch.commit();
-  if (moved) $("initMsg").textContent += `アイテムの分類を「相談室・備品・その他」に振り分けました（${moved}件）。違っていれば「アイテム」の種別で直してください。`;
+  if (moved) $("initMsg").textContent = `アイテムの分類を「相談室・備品・その他」に振り分けました（${moved}件）。違っていれば「アイテム」の種別で直してください。`;
 }
 
 // 団体名を「県→愛知県」「あいち機構→あいち産業振興機構」に一度だけ変える（色はそのまま）。済んだかは settings.orgsV2 で判断。
