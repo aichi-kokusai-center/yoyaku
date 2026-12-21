@@ -7,7 +7,7 @@ import {
   getFirestore, collection, doc, getDocs, onSnapshot, query, where, runTransaction, serverTimestamp, writeBatch,
   esc, ymd, parseYmd, addDays, jpDate, shortDate, weekday, holidayName, parseTime, hm, pad2, idToEmail, errMsg,
   normalizeSettings, textColorFor, ADMIN_ID, ID_DOMAIN, TYPE_LABEL, TYPES, typeRank, ORG_RENAME,
-} from "./common.js?v=20261221f";
+} from "./common.js?v=20261221g";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -1100,7 +1100,7 @@ async function openDetail(r) {
     row("テキスト", esc(r.text)),
     row("予約者（登録者）", esc(r.name)),
     row("色（団体）", r.org ? `<i class="swatch" style="background:${esc(c)}"></i> ${esc(orgOf(r))}` : ""),
-    // 会議室の予約だけの項目（以前の予約で値が入っているものは表示する）
+    // 相談室の予約だけの項目（以前の予約で値が入っているものは表示する）
     ...(r.purpose || (it && (it.type || "room") === "room") ? [row("利用目的", esc(r.purpose))] : []),
     ...(r.industry || r.topic || r.country || state.settings.purposes.find((p) => p.name === r.purpose)?.detail
       ? [row("業種（大分類）", esc(r.industry)), row("相談事項", esc(r.topic)), row("対象国", esc(r.country))] : []),
@@ -1493,7 +1493,7 @@ $("colorList").addEventListener("change", (e) => {
   updateCurColor();
 });
 
-// --- 利用目的（会議室を選んだときだけ表示・必須） ---
+// --- 利用目的（相談室を選んだときだけ表示・必須） ---
 const isRoomItem = (id) => { const it = itemById(id); return !!it && (it.type || "room") === "room"; };
 const formHasRoom = () => [...form.itemIds].some(isRoomItem);
 // 業種・相談事項・対象国も必須になる利用目的か（管理画面で設定）
@@ -1512,7 +1512,7 @@ function renderPurposeList() {
     `<label><input type="radio" name="purpose" value="${esc(n)}"${form.purpose === n ? " checked" : ""}> ${esc(n)}</label>`).join("");
   updatePurposeUi();
 }
-// 業種・相談事項・対象国は、会議室の予約で「業種などを聞く利用目的」を選んだときだけ表示する（それ以外では聞かない）
+// 業種・相談事項・対象国は、相談室の予約で「業種などを聞く利用目的」を選んだときだけ表示する（それ以外では聞かない）
 const detailShown = () => purposeNeedsDetail();
 function updatePurposeUi() {
   $("purposeRow").classList.toggle("hidden", !formHasRoom());
@@ -1560,7 +1560,7 @@ $("resForm").addEventListener("submit", async (e) => {
   if (lockedIds.length) return err(`「${itemById(lockedIds[0])?.name}」は、管理者のみ予約できます。`);
   if (!form.org) return err("色（団体）を選んでください。");
   const hasRoom = formHasRoom();
-  if (hasRoom && !form.purpose) return err("会議室の予約では、利用目的を選んでください。");
+  if (hasRoom && !form.purpose) return err("相談室の予約では、利用目的を選んでください。");
   const showDetail = detailShown();
   const vals = {
     text: $("fText").value.trim(), name, note: $("fNote").value.trim(),
@@ -1584,7 +1584,7 @@ $("resForm").addEventListener("submit", async (e) => {
     org: form.org, color: form.color,
     note: $("fNote").value.trim(),
   };
-  // 利用目的・業種・相談事項・対象国は会議室の予約にだけ記録する（備品などを一緒に予約しても、そちらには入れない）
+  // 利用目的・業種・相談事項・対象国は相談室の予約にだけ記録する（備品などを一緒に予約しても、そちらには入れない）
   const withPurpose = (itemId) => isRoomItem(itemId)
     ? { purpose: form.purpose, industry: vals.industry, topic: vals.topic, country: vals.country }
     : { purpose: "", industry: "", topic: "", country: "" };

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>予約表 管理画面</title>
-  <link rel="stylesheet" href="style.css?v=20261221f">
+  <link rel="stylesheet" href="style.css?v=20261221g">
 </head>
 <body>
   <div class="header">
@@ -35,9 +35,9 @@
 
     <!-- アイテム -->
     <div class="card" data-nav="アイテム">
-      <h3>アイテム（会議室・備品・その他）</h3>
+      <h3>アイテム（相談室・備品・その他）</h3>
       <div class="tabs" id="itemTabs">
-        <button class="btn on" data-type="room">会議室</button>
+        <button class="btn on" data-type="room">相談室</button>
         <button class="btn" data-type="equip">備品</button>
         <button class="btn" data-type="other">その他</button>
       </div>
@@ -47,7 +47,7 @@
       </table>
       <form class="form-line" id="addItemForm" style="margin-top:10px">
         <b>追加：</b>
-        <select id="newItemType"><option value="room">会議室</option><option value="equip">備品</option><option value="other">その他</option></select>
+        <select id="newItemType"><option value="room">相談室</option><option value="equip">備品</option><option value="other">その他</option></select>
         <input type="text" id="newItemName" placeholder="例：プロジェクター" style="flex:1;min-width:240px">
         <button class="btn" type="submit">一覧に追加</button>
       </form>
@@ -55,7 +55,7 @@
       <ul class="note note-list">
         <li>名前・種別の変更、追加、削除のあとは「アイテムの設定を保存」を押してください。</li>
         <li>表示の順番は、左端の「☰」をつかんで上下にドラッグすると変更できます。</li>
-        <li>「会議室」のアイテムを予約するときは、「利用目的」が必須になります。</li>
+        <li>「相談室」のアイテムを予約するときは、「利用目的」が必須になります。</li>
         <li>「管理者のみ」にチェックしたアイテムは、予約表に管理者のID（admin）でログインした人だけが予約・変更・削除できます。利用者のIDでは見るだけになります（予約表では🔒が付きます）。</li>
       </ul>
       <div class="form-line"><button class="btn primary" id="saveItemsBtn" type="button">アイテムの設定を保存</button><span class="ok-msg" id="itemMsg"></span></div>
@@ -86,11 +86,11 @@
         <div><b>相談事項</b>
           <table class="admin-table"><tbody id="topicRows"></tbody></table>
           <button class="btn small" type="button" data-add="topics" style="margin-top:6px">＋ 追加</button></div>
-        <div style="flex-basis:100%;max-width:680px"><b>利用目的</b>（会議室の予約のときだけ表示・必須）
+        <div style="flex-basis:100%;max-width:680px"><b>利用目的</b>（相談室の予約のときだけ表示・必須）
           <table class="admin-table"><tbody id="purposeRows"></tbody></table>
           <button class="btn small" type="button" data-add="purposes" style="margin-top:6px">＋ 追加</button></div>
       </div>
-      <div class="note">業種・相談事項・対象国は、会議室の予約で「業種・相談事項・対象国を聞く」にチェックした利用目的を選んだときだけ表示され、必須になります。それ以外の予約では表示しません。<br>変更・追加・削除・並べ替えのあとは「選択肢を保存」を押してください。<br>表示の順番は、左端の「☰」をつかんで上下にドラッグすると変更できます。</div>
+      <div class="note">業種・相談事項・対象国は、相談室の予約で「業種・相談事項・対象国を聞く」にチェックした利用目的を選んだときだけ表示され、必須になります。それ以外の予約では表示しません。<br>変更・追加・削除・並べ替えのあとは「選択肢を保存」を押してください。<br>表示の順番は、左端の「☰」をつかんで上下にドラッグすると変更できます。</div>
       <div class="form-line"><button class="btn primary" id="saveChoicesBtn" type="button">選択肢を保存</button><span class="ok-msg" id="choicesMsg"></span></div>
     </div>
 
@@ -98,7 +98,7 @@
     <div class="card" data-nav="必須項目">
       <h3>予約フォームで以下の項目を必須項目とする</h3>
       <div class="form-line" id="reqBoxes"></div>
-      <div class="note">日付・時刻・対象アイテム・色（団体）はいつも必須です。会議室の利用目的、業種・相談事項・対象国は、「選択肢」の利用目的の設定で決まります。備考は必須にできません。</div>
+      <div class="note">日付・時刻・対象アイテム・色（団体）はいつも必須です。相談室の利用目的、業種・相談事項・対象国は、「選択肢」の利用目的の設定で決まります。備考は必須にできません。</div>
       <div class="form-line"><button class="btn primary" id="saveReqBtn" type="button">必須項目を保存</button><span class="ok-msg" id="reqMsg"></span></div>
     </div>
 
@@ -161,6 +161,6 @@
     </div>
   </div>
 
-  <script type="module" src="admin.js?v=20261221f"></script>
+  <script type="module" src="admin.js?v=20261221g"></script>
 </body>
 </html>

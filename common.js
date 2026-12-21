@@ -39,7 +39,7 @@ export const DEFAULT_SETTINGS = {
   ],
   industries: ["製造業", "卸売業", "小売業", "サービス業", "建設業"],
   topics: ["貿易関連", "海外進出・投資関連", "企業紹介・情報提供他"],
-  // 利用目的（会議室の予約のときだけ聞く）。detail: true の目的では、業種・相談事項・対象国も必須になる
+  // 利用目的（相談室の予約のときだけ聞く）。detail: true の目的では、業種・相談事項・対象国も必須になる
   purposes: [
     { name: "来客対応", detail: true },
     { name: "オンライン面談", detail: true },
@@ -58,7 +58,7 @@ export const TYPES = ["room", "equip", "other"];
 
 // 団体名の変更（12/21）：以前の名前で登録した予約も、新しい名前で表示・出力する
 export const ORG_RENAME = { "県": "愛知県", "あいち機構": "あいち産業振興機構" };
-export const TYPE_LABEL = { room: "会議室", equip: "備品", other: "その他" };
+export const TYPE_LABEL = { room: "相談室", equip: "備品", other: "その他" };
 // 分類の並び順（並べ替え用）
 export const typeRank = (t) => { const i = TYPES.indexOf(t || "room"); return i < 0 ? TYPES.length : i; };
 
