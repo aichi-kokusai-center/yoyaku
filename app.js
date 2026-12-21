@@ -7,7 +7,7 @@ import {
   getFirestore, collection, doc, getDocs, onSnapshot, query, where, runTransaction, serverTimestamp, writeBatch,
   esc, ymd, parseYmd, addDays, jpDate, shortDate, weekday, holidayName, parseTime, hm, pad2, idToEmail, errMsg,
   normalizeSettings, textColorFor, ADMIN_ID, ID_DOMAIN, TYPE_LABEL, TYPES, typeRank, ORG_RENAME, loginIdOf, canEditRes, USER_ACCOUNTS,
-} from "./common.js?v=20261221k";
+} from "./common.js?v=20261221m";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -839,7 +839,7 @@ $("outRunBtn").addEventListener("click", async () => {
     const base = `予約一覧_${from}〜${to}${type === "all" ? "" : "_" + typeLabel}`;
     if (format === "csv") saveBlob(makeCsv(rows), base + ".csv");
     else saveBlob(await makeXlsx(rows, list, { from, to, typeLabel }), base + ".xlsx");
-    $("outMsg").textContent = `${list.length}件をダウンロードしました。`;
+    $("outMsg").textContent = `出力：${list.length}件`;
   } catch (err) {
     console.error(err);
     $("outMsg").textContent = "";
@@ -1306,7 +1306,7 @@ for (const id of ["fStart", "fEnd"]) {
 function fillSelect(sel, list, value) {
   const opts = [...list];
   if (value && !opts.includes(value)) opts.push(value);
-  sel.innerHTML = `<option value="">▼選択して下さい</option>` + opts.map((v) => `<option>${esc(v)}</option>`).join("");
+  sel.innerHTML = `<option value="">▼選択してください</option>` + opts.map((v) => `<option>${esc(v)}</option>`).join("");
   sel.value = value || "";
 }
 
@@ -1626,7 +1626,7 @@ $("resForm").addEventListener("submit", async (e) => {
     : { purpose: "", industry: "", topic: "", country: "" };
 
   $("okBtn").disabled = true;
-  $("okBtn").textContent = "保存中…";
+  $("okBtn").textContent = form.mode === "edit" ? "変更中…" : "登録中…";
   err("");
   const newId = () => doc(collection(db, "reservations")).id;
   const span = pieces ? { sd: dates[0], s: start, ed: $("fEndDate").value, e: end } : null;
@@ -1671,7 +1671,7 @@ $("resForm").addEventListener("submit", async (e) => {
     render();
   } catch (ex) {
     console.error(ex);
-    err(ex.conflict ? ex.message : "保存できませんでした：" + errMsg(ex));
+    err(ex.conflict ? ex.message : (form.mode === "edit" ? "変更できませんでした：" : "登録できませんでした：") + errMsg(ex));
   } finally {
     $("okBtn").disabled = false;
     $("okBtn").textContent = "OK";

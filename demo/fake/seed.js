@@ -1,7 +1,7 @@
 // デモ版用：最初に入っている架空の予約データを作ります
 // 会社名・人名・予定はすべて架空のものです。日付は「開いた日」を基準に、
 // 約2か月前〜1か月先の平日に入ります（毎回同じ並びになるよう乱数を固定）。
-import { DEFAULT_SETTINGS, DEFAULT_ITEMS, ymd, addDays, holidayName } from "../../common.js?v=20261221k";
+import { DEFAULT_SETTINGS, DEFAULT_ITEMS, ymd, addDays, holidayName } from "../../common.js?v=20261221m";
 
 const COMPANIES = [
   "架空商事株式会社", "サンプル精機株式会社", "テスト食品株式会社", "ダミー電子株式会社",

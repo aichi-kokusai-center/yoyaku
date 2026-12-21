@@ -234,7 +234,11 @@ export function errMsg(e) {
   if (code.includes("network")) return "インターネットに接続できません。接続を確認してください。";
   if (code.includes("permission-denied")) return "この操作を行う権限がありません。";
   if (code.includes("requires-recent-login")) return "もう一度ログインしてから、やり直してください。";
-  return e?.message || String(e);
+  if (code.includes("unavailable") || code.includes("deadline-exceeded")) return "通信がうまくいきませんでした。しばらくしてから、もう一度お試しください。";
+  // 想定外のエラー：英語の詳細だけだと分かりにくいので、日本語の案内を先に出す
+  const detail = e?.message || String(e || "");
+  if (/[ぁ-んァ-ン]/.test(detail)) return detail; // このアプリ自身の日本語のお知らせはそのまま
+  return "うまくいきませんでした。もう一度お試しください。続くときは管理者に連絡してください。" + (detail ? `（詳細：${detail}）` : "");
 }
 
 // 設定に足りない項目を初期値で補う
