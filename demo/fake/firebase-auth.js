@@ -1,7 +1,7 @@
 // デモ版用：ログインのまね（本番のアカウントには一切接続しません）
-// ID「aibsc」（利用者）または「admin」（管理者）なら、パスワードは何でもログインできます。
+// ID「ken」「kikou」「jetro」（団体ごとの利用者）または「admin」（管理者）なら、パスワードは何でもログインできます。
 const KEY = "demo.auth";
-const OK = ["aibsc@yoyaku.invalid", "admin@yoyaku.invalid"];
+const OK = ["jetro@yoyaku.invalid", "ken@yoyaku.invalid", "kikou@yoyaku.invalid", "admin@yoyaku.invalid"];
 const userOf = (email) => (email ? { email, uid: "demo-" + email.split("@")[0] } : null);
 
 export const browserLocalPersistence = { type: "LOCAL" };
@@ -12,7 +12,7 @@ function makeAuth(saved) {
   const auth = { saved, listeners: [], currentUser: null };
   if (saved) {
     const s = sessionStorage.getItem(KEY);
-    // 初めて開いたときは、利用者のIDでログインした状態にします
+    // 初めて開いたときは、利用者のID（jetro）でログインした状態にします
     auth.currentUser = userOf(s === null ? OK[0] : s);
   }
   return auth;

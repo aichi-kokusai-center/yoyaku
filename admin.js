@@ -8,14 +8,13 @@ import {
   signInWithEmailAndPassword, signOut, updatePassword, reauthenticateWithCredential, EmailAuthProvider,
   getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
   onSnapshot, query, where, writeBatch,
-  esc, errMsg, normalizeSettings, ORG_RENAME, DEFAULT_SETTINGS, DEFAULT_ITEMS, OPTIONAL_FIELDS, TYPES, TYPE_LABEL, ADMIN_ID, USER_ID, ID_DOMAIN, makeSortable,
-} from "./common.js?v=20261221h";
+  esc, errMsg, normalizeSettings, ORG_RENAME, DEFAULT_SETTINGS, DEFAULT_ITEMS, OPTIONAL_FIELDS, TYPES, TYPE_LABEL, ADMIN_ID, USER_ACCOUNTS, ID_DOMAIN, makeSortable,
+} from "./common.js?v=20261221i";
 
 const adminApp = initializeApp(firebaseConfig, "admin");
 const auth = initializeAuth(adminApp, { persistence: inMemoryPersistence });
 const db = getFirestore(adminApp);
 const ADMIN_EMAIL = ADMIN_ID + ID_DOMAIN;
-const USER_EMAIL = USER_ID + ID_DOMAIN;
 
 const $ = (id) => document.getElementById(id);
 const flash = (id, text) => { $(id).textContent = text; setTimeout(() => { if ($(id).textContent === text) $(id).textContent = ""; }, 4000); };
@@ -66,6 +65,7 @@ async function start() {
   try { await seedItemsOnce(); } catch (err) { console.warn(err); }
   try { await migrateTypesOnce(); } catch (err) { console.warn(err); }
   try { await renameOrgsOnce(); } catch (err) { console.warn(err); }
+  try { await linkAccountsOnce(); } catch (err) { console.warn(err); }
   // 以前の初期タイトルのままなら、新しい名前に変える
   try {
     const t = (await getDoc(sref)).data()?.title;
@@ -356,6 +356,19 @@ async function renameOrgsOnce() {
   await setDoc(sref, patch, { merge: true });
 }
 
+// 団体と予約表のID（ken・kikou・jetro）を一度だけ結び付ける（団体名で判断）。済んだかは settings.accountsV1 で判断。
+async function linkAccountsOnce() {
+  const sref = doc(db, "settings", "main");
+  const snap = await getDoc(sref);
+  const d = snap.exists() ? snap.data() : {};
+  if (d.accountsV1) return;
+  const patch = { accountsV1: true };
+  if (Array.isArray(d.orgs)) {
+    patch.orgs = d.orgs.map((o) => ({ ...o, account: o.account || USER_ACCOUNTS.find((a) => a.org === o.name)?.id || "" }));
+  }
+  await setDoc(sref, patch, { merge: true });
+}
+
 // ---------------- 設定の表示 ----------------
 // 設定が保存されるたびに呼ばれる。まだ保存していない項目は、入力中の内容を残す。
 let settingsShown = false;
@@ -363,6 +376,7 @@ function showSettings() {
   const first = !settingsShown;
   settingsShown = true;
   if (first || !orgsDirty()) resetOrgs();
+  fillUserIds();
   if (first || !choicesDirty()) resetChoices();
   if (first || !reqDirty()) resetReq();
   if (first || !viewDirty()) resetView();
@@ -393,6 +407,10 @@ function renderOrgs() {
       <td class="drag-cell"><span class="drag-handle" title="つかんで上下にドラッグすると、順番を変更できます">☰</span></td>
       <td><input type="text" data-field="name" value="${esc(o.name)}"></td>
       <td><input type="color" data-field="color" value="${esc(o.color)}"></td>
+      <td><select data-field="account">
+        <option value="">（なし）</option>
+        ${USER_ACCOUNTS.map((a) => `<option value="${a.id}"${o.account === a.id ? " selected" : ""}>${a.id}</option>`).join("")}
+      </select></td>
       <td><button class="btn small danger" data-act="del">削除</button></td>
     </tr>`).join("");
 }
@@ -416,7 +434,7 @@ makeSortable($("orgRows"), (rows) => {
   orgsDraft = rows.map((r) => orgsDraft[Number(r.dataset.i)]);
   renderOrgs();
 });
-$("addOrgBtn").addEventListener("click", () => { orgsDraft.push({ name: "", color: "#88aaff" }); renderOrgs(); });
+$("addOrgBtn").addEventListener("click", () => { orgsDraft.push({ name: "", color: "#88aaff", account: "" }); renderOrgs(); });
 
 // 保存できたら ""、できなかったらエラー文を返す（msgId の欄にも表示する）
 async function saveSettings(patch, msgId, okText = "保存しました。") {
@@ -432,11 +450,13 @@ async function saveSettings(patch, msgId, okText = "保存しました。") {
 }
 function fail(msgId, text) { flash(msgId, text); return text; }
 
-const cleanOrgs = (list) => list.map((o) => ({ name: String(o.name).trim(), color: String(o.color).toLowerCase() })).filter((o) => o.name);
+const cleanOrgs = (list) => list.map((o) => ({ name: String(o.name).trim(), color: String(o.color).toLowerCase(), account: String(o.account || "") })).filter((o) => o.name);
 function saveOrgs(okText) {
   const orgs = cleanOrgs(orgsDraft);
   if (!orgs.length) return Promise.resolve(fail("orgMsg", "団体を1つ以上登録してください。"));
   if (new Set(orgs.map((o) => o.name)).size !== orgs.length) return Promise.resolve(fail("orgMsg", "同じ団体名が重複しています。"));
+  const accs = orgs.map((o) => o.account).filter(Boolean);
+  if (new Set(accs).size !== accs.length) return Promise.resolve(fail("orgMsg", "同じ「予約表のID」が2つの団体に設定されています。1つのIDは1つの団体にだけ設定してください。"));
   return saveSettings({ orgs }, "orgMsg", okText);
 }
 $("saveOrgBtn").addEventListener("click", () => saveOrgs());
@@ -592,6 +612,16 @@ window.addEventListener("beforeunload", (e) => {
 });
 
 // ---------------- パスワード変更 ----------------
+// 利用者用：変更するIDの選択肢（団体名も表示）
+function fillUserIds() {
+  const cur = $("uId").value;
+  $("uId").innerHTML = USER_ACCOUNTS.map((a) => {
+    const org = settings.orgs.find((o) => o.account === a.id)?.name || a.org;
+    return `<option value="${a.id}">${a.id}（${esc(org)}）</option>`;
+  }).join("");
+  if (cur) $("uId").value = cur;
+}
+fillUserIds();
 function checkNewPw(a, b, errId) {
   if (a.length < 6) { $(errId).textContent = "新しいパスワードは6文字以上にしてください。"; return false; }
   if (!/^[\x21-\x7e]+$/.test(a)) { $(errId).textContent = "パスワードは半角の英数字・記号で入力してください。"; return false; }
@@ -607,11 +637,12 @@ $("userPwBtn").addEventListener("click", async () => {
   const tmpApp = initializeApp(firebaseConfig, "pw-" + Date.now());
   const tmpAuth = initializeAuth(tmpApp, { persistence: inMemoryPersistence });
   try {
-    const cred = await signInWithEmailAndPassword(tmpAuth, USER_EMAIL, cur);
+    const id = $("uId").value;
+    const cred = await signInWithEmailAndPassword(tmpAuth, id + ID_DOMAIN, cur);
     await updatePassword(cred.user, n1);
     await signOut(tmpAuth);
-    ["uCur", "uNew", "uNew2"].forEach((id) => ($(id).value = ""));
-    $("uMsg").textContent = "利用者用パスワードを変更しました。次回から新しいパスワードでログインしてください。";
+    ["uCur", "uNew", "uNew2"].forEach((x) => ($(x).value = ""));
+    $("uMsg").textContent = `ID「${id}」のパスワードを変更しました。次回から新しいパスワードでログインしてください（ほかのIDのパスワードは変わっていません）。`;
   } catch (err) {
     $("uErr").textContent = errMsg(err).replace("IDまたは", "現在の");
   }

@@ -24,8 +24,23 @@ export const firebaseConfig = {
 
 // 予約表ID の後ろに付けるもの（ID「aibsc」→「aibsc@yoyaku.invalid」でログイン）
 export const ID_DOMAIN = "@yoyaku.invalid";
-export const USER_ID = "aibsc";
 export const ADMIN_ID = "admin";
+// 予約表の利用者ID（団体ごとに1つ）。org は初めに結び付ける団体名。
+// 自分のIDで登録した予約と、自分の団体の色の予約は、変更・削除できます。
+// ※ID を変えるときは、Firebase のアカウントとルール（firestore.rules）も合わせて変えてください。
+export const USER_ACCOUNTS = [
+  { id: "ken", org: "愛知県" },
+  { id: "kikou", org: "あいち産業振興機構" },
+  { id: "jetro", org: "JETRO" },
+];
+// "jetro@yoyaku.invalid" → "jetro"
+export const loginIdOf = (email) => String(email || "").split("@")[0];
+// その予約を、いまのIDで変更・削除できるか
+// （管理者はすべて。利用者は、自分のIDで登録した予約か、自分の団体の色の予約）
+export function canEditRes(r, me, isAdmin) {
+  if (isAdmin) return true;
+  return !!me && (r?.owner === me || r?.orgKey === me);
+}
 
 // 設定がまだ無いときに使う初期値
 export const DEFAULT_SETTINGS = {
@@ -33,9 +48,9 @@ export const DEFAULT_SETTINGS = {
   startHour: 8,
   endHour: 20,
   orgs: [
-    { name: "愛知県", color: "#ff0000" },
-    { name: "あいち産業振興機構", color: "#ffff00" },
-    { name: "JETRO", color: "#00ff00" },
+    { name: "愛知県", color: "#ff0000", account: "ken" },
+    { name: "あいち産業振興機構", color: "#ffff00", account: "kikou" },
+    { name: "JETRO", color: "#00ff00", account: "jetro" },
   ],
   industries: ["製造業", "卸売業", "小売業", "サービス業", "建設業"],
   topics: ["貿易関連", "海外進出・投資関連", "企業紹介・情報提供他"],
@@ -230,7 +245,7 @@ export function normalizeSettings(s) {
     title: s.title || d.title,
     startHour: Number.isInteger(s.startHour) ? s.startHour : d.startHour,
     endHour: Number.isInteger(s.endHour) ? s.endHour : d.endHour,
-    orgs: Array.isArray(s.orgs) ? s.orgs : d.orgs,
+    orgs: Array.isArray(s.orgs) ? s.orgs.map((o) => ({ ...o, account: String(o?.account || "") })) : d.orgs,
     industries: Array.isArray(s.industries) ? s.industries : d.industries,
     topics: Array.isArray(s.topics) ? s.topics : d.topics,
     purposes: Array.isArray(s.purposes)

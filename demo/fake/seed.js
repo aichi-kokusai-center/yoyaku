@@ -1,7 +1,7 @@
 // デモ版用：最初に入っている架空の予約データを作ります
 // 会社名・人名・予定はすべて架空のものです。日付は「開いた日」を基準に、
 // 約2か月前〜1か月先の平日に入ります（毎回同じ並びになるよう乱数を固定）。
-import { DEFAULT_SETTINGS, DEFAULT_ITEMS, ymd, addDays, holidayName } from "../../common.js?v=20261221h";
+import { DEFAULT_SETTINGS, DEFAULT_ITEMS, ymd, addDays, holidayName } from "../../common.js?v=20261221i";
 
 const COMPANIES = [
   "架空商事株式会社", "サンプル精機株式会社", "テスト食品株式会社", "ダミー電子株式会社",
@@ -23,7 +23,7 @@ function rng(seed) { // 毎回同じ乱数（mulberry32）
 export function makeSeed() {
   const rand = rng(20261216);
   const pick = (a) => a[Math.floor(rand() * a.length)];
-  const settings = { ...structuredClone(DEFAULT_SETTINGS), title: "【デモ版】" + DEFAULT_SETTINGS.title, itemsSeeded: true, typesV2: true, orgsV2: true, adminOnlyItems: [] };
+  const settings = { ...structuredClone(DEFAULT_SETTINGS), title: "【デモ版】" + DEFAULT_SETTINGS.title, itemsSeeded: true, typesV2: true, orgsV2: true, accountsV1: true, adminOnlyItems: [] };
   const items = {};
   const ids = { room: [], equip: [], other: [] };
   DEFAULT_ITEMS.forEach((it, i) => {
@@ -55,6 +55,8 @@ export function makeSeed() {
     const pur = isRoom ? pick(settings.purposes) : null;
     const detail = !!pur?.detail; // 業種・相談事項・対象国は相談室の予約だけ
     return {
+      // 登録したID：たいていは色と同じ団体のID、ときどき別の団体のID（代わりに登録した例）
+      owner: rand() < 0.8 ? o.account : pick(settings.orgs).account, orgKey: o.account,
       text: `${pick(COMPANIES)} ${pick(PURPOSES)}`, name: pick(NAMES), org: o.name, color: o.color, purpose: pur ? pur.name : "",
       industry: detail ? pick(settings.industries) : "", topic: detail ? pick(settings.topics) : "",
       country: detail ? pick(COUNTRIES) : "", note: pick(NOTES),
@@ -80,7 +82,7 @@ export function makeSeed() {
     if (!holiday && d.getDay() === 3) {
       const g = "grp" + date.replace(/-/g, "");
       const jetro = settings.orgs.find((o) => o.name === "JETRO") || settings.orgs[0];
-      const f = { text: "海外展開セミナー（架空）", name: "例田 花子", org: jetro.name, color: jetro.color, purpose: "来客対応", industry: "製造業", topic: "海外進出・投資関連", country: "ベトナム", note: "準備のため13時から" };
+      const f = { owner: jetro.account, orgKey: jetro.account, text: "海外展開セミナー（架空）", name: "例田 花子", org: jetro.name, color: jetro.color, purpose: "来客対応", industry: "製造業", topic: "海外進出・投資関連", country: "ベトナム", note: "準備のため13時から" };
       ["【ジェトロ】会議室", "【ジェトロ】プロジェクター", "【ジェトロ】マイクスピーカー（EMEET）"].forEach((nm) => {
         const id = byName(nm);
         if (id) add(date, id, 13 * 60, 17 * 60, ids.room.includes(id) ? f : { ...f, purpose: "", industry: "", topic: "", country: "" }, g);

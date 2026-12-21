@@ -6,8 +6,8 @@ import {
   setPersistence, browserLocalPersistence, browserSessionPersistence,
   getFirestore, collection, doc, getDocs, onSnapshot, query, where, runTransaction, serverTimestamp, writeBatch,
   esc, ymd, parseYmd, addDays, jpDate, shortDate, weekday, holidayName, parseTime, hm, pad2, idToEmail, errMsg,
-  normalizeSettings, textColorFor, ADMIN_ID, ID_DOMAIN, TYPE_LABEL, TYPES, typeRank, ORG_RENAME,
-} from "./common.js?v=20261221h";
+  normalizeSettings, textColorFor, ADMIN_ID, ID_DOMAIN, TYPE_LABEL, TYPES, typeRank, ORG_RENAME, loginIdOf, canEditRes, USER_ACCOUNTS,
+} from "./common.js?v=20261221i";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -33,6 +33,7 @@ const state = {
   needScroll: true,    // 日表示で、最初の時間帯までスクロールするか
   printing: false,
   isAdmin: false,      // 管理者のIDでログインしているか
+  me: "",              // ログインしているID（ken / kikou / jetro / admin）
 };
 
 // ---------------------------------------------------------------
@@ -55,11 +56,32 @@ onAuthStateChanged(auth, (user) => {
   $("mainView").classList.remove("hidden");
   const isAdmin = user.email === ADMIN_ID + ID_DOMAIN;
   state.isAdmin = isAdmin;
-  $("who").textContent = isAdmin ? "（管理者でログイン中）" : "";
+  state.me = loginIdOf(user.email);
+  showWho();
   ["who", "logoutBtn", "adminLink"].forEach((id) => $(id).classList.remove("hidden"));
   startListeners();
   purgeOldReservations();
 });
+
+// 画面上の「（〇〇でログイン中）」
+function showWho() {
+  if (!state.me) return;
+  if (state.isAdmin) { $("who").textContent = "（管理者でログイン中）"; return; }
+  const org = myOrg();
+  $("who").textContent = `（${org ? org.name : state.me}のID「${state.me}」でログイン中）`;
+}
+// ログインしているIDの団体（設定の「色（団体）」でIDを結び付けた団体）
+function myOrg() {
+  return state.settings.orgs.find((o) => o.account && o.account === state.me) || null;
+}
+// 団体名 → 結び付いているID（予約の orgKey に入れる）
+function accountOfOrg(name) {
+  const o = state.settings.orgs.find((x) => x.name === name);
+  if (o) return o.account || "";
+  return USER_ACCOUNTS.find((a) => a.org === name)?.id || "";
+}
+// この予約を、いまのIDで変更・削除できるか
+const canEdit = (r) => canEditRes(r, state.me, state.isAdmin);
 
 $("loginForm").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -107,6 +129,8 @@ async function purgeOldReservations() {
     snap.docs.forEach((d) => {
       const r = d.data();
       if (adminOnly.has(r.itemId)) return;
+      // ほかの団体の予約は、その団体のIDか管理者でログインしたときに削除します
+      if (!canEdit(r)) return;
       count++;
       refs.push(d.ref);
       if (r.itemId && r.date) lockIds.add(r.itemId + "_" + r.date);
@@ -133,6 +157,7 @@ function startListeners() {
     onSnapshot(doc(db, "settings", "main"), (snap) => {
       state.settings = normalizeSettings(snap.exists() ? snap.data() : null);
       $("title").textContent = state.settings.title;
+      showWho();
       document.title = state.settings.title;
       render();
     }, showLoadError),
@@ -388,7 +413,7 @@ async function spanPieces(r) {
 // 同時に登録したほかの予約（同じ予約の別の日の分は除く）と、その件数
 function groupOthersOf(r, docs) {
   const others = docs.filter((d) => d.id !== r.id).map((d) => ({ id: d.id, ...d.data() }))
-    .filter((x) => !locked(x.itemId) && !(r.spanId && x.spanId === r.spanId));
+    .filter((x) => !locked(x.itemId) && canEdit(x) && !(r.spanId && x.spanId === r.spanId));
   return { others, count: new Set(others.map((x) => x.spanId || x.id)).size };
 }
 
@@ -1107,10 +1132,14 @@ async function openDetail(r) {
     row("備考", esc(r.note).replace(/\n/g, "<br>")),
   ].join("");
   $("detailMeta").textContent = `登録：${r.createdAt?.toDate ? r.createdAt.toDate().toLocaleString("ja-JP") : "-"}`
+    + (r.owner ? `（ID「${r.owner}」）` : "")
     + (r.updatedAt?.toDate ? `　最終変更：${r.updatedAt.toDate().toLocaleString("ja-JP")}` : "");
   $("detailErr").textContent = "";
-  const lk = locked(r.itemId);
-  $("detailLockNote").classList.toggle("hidden", !lk);
+  const lockedItem = locked(r.itemId);
+  const notMine = !lockedItem && !canEdit(r);
+  const lk = lockedItem || notMine;
+  $("detailLockNote").classList.toggle("hidden", !lockedItem);
+  $("detailOwnNote").classList.toggle("hidden", !notMine);
   $("detailEditBtn").classList.toggle("hidden", lk);
   $("detailDelBtn").classList.toggle("hidden", lk);
   $("detailGroupWrap").classList.add("hidden");
@@ -1283,6 +1312,7 @@ function fillSelect(sel, list, value) {
 
 async function openForm({ edit = null, dates = [], itemIds = [], start = null, end = null }) {
   if (edit && locked(edit.itemId)) return lockedAlert(edit.itemId);
+  if (edit && !canEdit(edit)) return alert("この予約は、ほかの団体のIDで登録された、ほかの団体の色の予約のため、変更・削除できません。");
   itemIds = itemIds.filter((id) => !locked(id));
   form.mode = edit ? "edit" : "new";
   form.edit = edit;
@@ -1294,9 +1324,9 @@ async function openForm({ edit = null, dates = [], itemIds = [], start = null, e
   form.color = edit ? edit.color || "" : "";
   form.purpose = edit ? edit.purpose || "" : "";
   if (!edit) {
-    // 前回選んだ団体を最初から選んでおく
+    // ログインしているIDの団体を最初から選んでおく（管理者などは前回選んだ団体）
     const prev = localStorage.getItem("yoyaku.org");
-    const last = state.settings.orgs.find((o) => o.name === prev) || state.settings.orgs.find((o) => o.name === ORG_RENAME[prev]);
+    const last = myOrg() || state.settings.orgs.find((o) => o.name === prev) || state.settings.orgs.find((o) => o.name === ORG_RENAME[prev]);
     if (last) { form.org = last.name; form.color = last.color; }
   }
   form.calMonth = parseYmd(edit ? edit.date : dates[0] || state.date);
@@ -1578,10 +1608,16 @@ $("resForm").addEventListener("submit", async (e) => {
   if (name) localStorage.setItem("yoyaku.name", name);
   localStorage.setItem("yoyaku.org", form.org);
 
+  // 変更後も自分のIDで扱える予約か（登録したIDでも、色の団体でもなくなる変更はできない）
+  const orgKey = accountOfOrg(form.org);
+  const owner = form.mode === "edit" ? form.edit.owner || "" : state.me;
+  if (!canEditRes({ owner, orgKey }, state.me, state.isAdmin)) {
+    return err(`色を「${form.org}」に変えると、この予約はあなたのID（${state.me}）では変更・削除できない予約になるため、保存できません。\n色を変えたいときは、この予約を登録した団体のIDか、管理者のIDで変更してください。`);
+  }
   const base = {
     start, end, name,
     text: $("fText").value.trim(),
-    org: form.org, color: form.color,
+    org: form.org, color: form.color, orgKey,
     note: $("fNote").value.trim(),
   };
   // 利用目的・業種・相談事項・対象国は相談室の予約にだけ記録する（備品などを一緒に予約しても、そちらには入れない）
@@ -1607,7 +1643,7 @@ $("resForm").addEventListener("submit", async (e) => {
         // 日をまたぐ予約の変更：前の分（全部の日）を消して、新しく分け直して登録
         const olds = await spanPieces(old);
         const spanId = pieces ? old.spanId || newId() : "";
-        const keep = { groupId: old.groupId || "", createdAt: old.createdAt || null };
+        const keep = { groupId: old.groupId || "", createdAt: old.createdAt || null, owner: old.owner || "" };
         const creates = (pieces || [{ date: dates[0], start: base.start, end: base.end }]).map((p) => ({
           id: newId(), data: { ...base, ...withPurpose(itemIds[0]), ...keep, ...p, itemId: itemIds[0], spanId, span },
         }));
@@ -1621,9 +1657,9 @@ $("resForm").addEventListener("submit", async (e) => {
       for (const itemId of itemIds) {
         if (pieces) {
           const spanId = newId();
-          for (const p of pieces) creates.push({ id: newId(), data: { ...base, ...withPurpose(itemId), ...p, itemId, groupId, spanId, span } });
+          for (const p of pieces) creates.push({ id: newId(), data: { ...base, ...withPurpose(itemId), ...p, itemId, groupId, spanId, span, owner } });
         } else {
-          for (const date of dates) creates.push({ id: newId(), data: { ...base, ...withPurpose(itemId), date, itemId, groupId } });
+          for (const date of dates) creates.push({ id: newId(), data: { ...base, ...withPurpose(itemId), date, itemId, groupId, owner } });
         }
       }
       await saveTx({ creates });

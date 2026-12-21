@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>【デモ版】予約表 管理画面</title>
-  <link rel="stylesheet" href="../style.css?v=20261221h">
+  <link rel="stylesheet" href="../style.css?v=20261221i">
   <!-- ▼デモ版：本番の Firebase の代わりに、ブラウザの中だけで動く「まね」の部品を使います -->
   <script>
     // 本番の予約表と同じブラウザで開いても設定が混ざらないよう、保存場所の名前を分けます
@@ -33,7 +33,7 @@
   <div class="demo-banner">
     <b>デモ版（お試し用）</b>　表示されている予約・会社名・氏名はすべて架空です。予約の追加・変更・削除・出力などを自由にお試しください。
     入力した内容は本番の予約表には送られず、このタブを閉じると元に戻ります。
-    <span class="demo-login">（ログイン画面が出たら、ID「aibsc」または管理者「admin」、パスワードは何でも入ります）</span>
+    <span class="demo-login">（ログイン画面が出たら、ID「ken」（愛知県）「kikou」（あいち産業振興機構）「jetro」（JETRO）または管理者「admin」、パスワードは何でも入ります）</span>
     <button type="button" id="demoReset">最初の状態に戻す</button>
   </div>
   <script type="module">
@@ -102,7 +102,7 @@
     <div class="card" data-nav="色（団体）">
       <h3>色（団体）</h3>
       <table class="admin-table">
-        <thead><tr><th style="width:60px">順番</th><th>団体名</th><th style="width:80px">色</th><th style="width:70px"></th></tr></thead>
+        <thead><tr><th style="width:60px">順番</th><th>団体名</th><th style="width:80px">色</th><th style="width:150px">予約表のID</th><th style="width:70px"></th></tr></thead>
         <tbody id="orgRows"></tbody>
       </table>
       <div class="form-line" style="margin-top:8px">
@@ -110,7 +110,8 @@
         <button class="btn primary" id="saveOrgBtn" type="button">団体の設定を保存</button>
         <span class="ok-msg" id="orgMsg"></span>
       </div>
-      <div class="note">団体名・色の変更、団体の追加・削除のあとは、「団体の設定を保存」を押してください。<br>表示の順番は、左端の「☰」をつかんで上下にドラッグすると変更できます（変更後は「団体の設定を保存」を押してください）。<br>※団体名を変更すると、変更前に登録した予約は、新しい色で表示されません。</div>
+      <div class="note">団体名・色の変更、団体の追加・削除のあとは、「団体の設定を保存」を押してください。<br>表示の順番は、左端の「☰」をつかんで上下にドラッグすると変更できます（変更後は「団体の設定を保存」を押してください）。<br>※団体名を変更すると、変更前に登録した予約は、新しい色で表示されません。<br>
+        「予約表のID」は、その団体が予約表にログインするIDです。そのIDでログインした人は、この色の予約を（ほかの団体のIDで登録されたものも）変更・削除できます。</div>
     </div>
 
     <!-- 選択肢 -->
@@ -152,12 +153,13 @@
     <!-- パスワード -->
     <div class="card" data-nav="利用者用パスワード">
       <h3>利用者用パスワードの変更</h3>
-      <div class="note" style="margin:0 0 8px">予約表にログインするときに、利用者全員が共通で使うパスワードです。</div>
+      <div class="note" style="margin:0 0 8px">予約表にログインするときのパスワードです。IDは団体ごとに分かれているので、変えたい団体のIDを選んでください。ほかの団体のパスワードは変わりません。</div>
+      <div class="form-line"><label>変更するID</label><select id="uId"></select></div>
       <div class="form-line"><label>現在のパスワード</label><input type="password" id="uCur" autocomplete="off"></div>
       <div class="form-line"><label>新しいパスワード</label><input type="password" id="uNew" autocomplete="new-password"></div>
       <div class="form-line"><label>新しいパスワード（確認）</label><input type="password" id="uNew2" autocomplete="new-password"></div>
       <div class="form-line"><button class="btn primary" id="userPwBtn" type="button">利用者用パスワードを変更</button></div>
-      <div class="note">※6文字以上の半角英数字・記号で設定してください。<br>※変更すると、他のパソコンでは1時間以内に自動でログアウトされます。新しいパスワードを利用者全員にお知らせください。</div>
+      <div class="note">※6文字以上の半角英数字・記号で設定してください。<br>※変更すると、他のパソコンでは1時間以内に自動でログアウトされます。新しいパスワードを、その団体の利用者全員にお知らせください。</div>
       <div class="error" id="uErr"></div><div class="ok-msg" id="uMsg"></div>
     </div>
 
@@ -198,6 +200,6 @@
     </div>
   </div>
 
-  <script type="module" src="../admin.js?v=20261221h"></script>
+  <script type="module" src="../admin.js?v=20261221i"></script>
 </body>
 </html>
