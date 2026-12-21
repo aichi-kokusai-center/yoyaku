@@ -23,9 +23,9 @@ function rng(seed) { // 毎回同じ乱数（mulberry32）
 export function makeSeed() {
   const rand = rng(20261216);
   const pick = (a) => a[Math.floor(rand() * a.length)];
-  const settings = { ...structuredClone(DEFAULT_SETTINGS), title: "【デモ版】" + DEFAULT_SETTINGS.title, itemsSeeded: true, adminOnlyItems: [] };
+  const settings = { ...structuredClone(DEFAULT_SETTINGS), title: "【デモ版】" + DEFAULT_SETTINGS.title, itemsSeeded: true, typesV2: true, adminOnlyItems: [] };
   const items = {};
-  const ids = { room: [], equip: [] };
+  const ids = { room: [], equip: [], other: [] };
   DEFAULT_ITEMS.forEach((it, i) => {
     const id = "item" + String(i + 1).padStart(2, "0");
     items[id] = { name: it.name, type: it.type, order: i + 1 };
@@ -43,16 +43,21 @@ export function makeSeed() {
     const ranges = (locks[k] ||= { ranges: {} }).ranges;
     if (Object.values(ranges).some(([s, e]) => start < e && s < end)) return false; // 重なりは入れない
     const id = "res" + String(++n).padStart(4, "0");
-    reservations[id] = { date, itemId, start, end, groupId, createdAt: ts, updatedAt: ts, note: "", industry: "", topic: "", ...f };
+    reservations[id] = { date, itemId, start, end, groupId, createdAt: ts, updatedAt: ts, note: "", industry: "", topic: "", purpose: "", country: "", ...f };
     ranges[id] = [start, end];
     return true;
   }
   const org = () => pick(settings.orgs);
-  const fields = () => {
+  const COUNTRIES = ["ベトナム", "タイ", "インドネシア", "中国", "米国", "インド", "ドイツ", "フィリピン"];
+  const fields = (isRoom) => {
     const o = org();
+    // 会議室では利用目的を入れる（来客対応・オンライン面談なら、業種・相談事項・対象国も入れる）
+    const pur = isRoom ? pick(settings.purposes) : null;
+    const detail = pur ? pur.detail : rand() < 0.8;
     return {
-      text: `${pick(COMPANIES)} ${pick(PURPOSES)}`, name: pick(NAMES), org: o.name, color: o.color,
-      industry: rand() < 0.8 ? pick(settings.industries) : "", topic: rand() < 0.8 ? pick(settings.topics) : "", note: pick(NOTES),
+      text: `${pick(COMPANIES)} ${pick(PURPOSES)}`, name: pick(NAMES), org: o.name, color: o.color, purpose: pur ? pur.name : "",
+      industry: detail ? pick(settings.industries) : "", topic: detail ? pick(settings.topics) : "",
+      country: detail && (pur || rand() < 0.5) ? pick(COUNTRIES) : "", note: pick(NOTES),
     };
   };
 
@@ -65,16 +70,17 @@ export function makeSeed() {
     if (off === 0) count = Math.max(count, 9); // 開いた日は必ずいくつか入れる
     if (off > 14) count = Math.floor(count / 2);
     for (let i = 0, tries = 0; i < count && tries < 40; tries++) {
-      const itemId = rand() < 0.7 ? pick(ids.room) : pick(ids.equip.slice(0, 9).concat(ids.equip.slice(15)));
+      const x = rand();
+      const itemId = x < 0.6 ? pick(ids.room) : x < 0.85 ? pick(ids.equip) : pick(ids.other);
       const start = 9 * 60 + Math.floor(rand() * 15) * 30;          // 9:00〜16:00
       const end = Math.min(start + (1 + Math.floor(rand() * 4)) * 30, 18 * 60);
-      if (add(date, itemId, start, end, fields())) i++;
+      if (add(date, itemId, start, end, fields(ids.room.includes(itemId)))) i++;
     }
     // 毎週水曜：会議室＋機材をまとめて使う架空のセミナー（まとめて予約の例）
     if (!holiday && d.getDay() === 3) {
       const g = "grp" + date.replace(/-/g, "");
       const jetro = settings.orgs.find((o) => o.name === "JETRO") || settings.orgs[0];
-      const f = { text: "海外展開セミナー（架空）", name: "例田 花子", org: jetro.name, color: jetro.color, industry: "製造業", topic: "海外進出・投資関連", note: "準備のため13時から" };
+      const f = { text: "海外展開セミナー（架空）", name: "例田 花子", org: jetro.name, color: jetro.color, purpose: "来客対応", industry: "製造業", topic: "海外進出・投資関連", country: "ベトナム", note: "準備のため13時から" };
       ["【ジェトロ】会議室", "【ジェトロ】プロジェクター", "【ジェトロ】マイクスピーカー（EMEET）"].forEach((nm) => {
         const id = byName(nm);
         if (id) add(date, id, 13 * 60, 17 * 60, f, g);

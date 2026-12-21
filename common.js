@@ -39,33 +39,46 @@ export const DEFAULT_SETTINGS = {
   ],
   industries: ["製造業", "卸売業", "小売業", "サービス業", "建設業"],
   topics: ["貿易関連", "海外進出・投資関連", "企業紹介・情報提供他"],
+  // 利用目的（会議室の予約のときだけ聞く）。detail: true の目的では、業種・相談事項・対象国も必須になる
+  purposes: [
+    { name: "来客対応", detail: true },
+    { name: "オンライン面談", detail: true },
+    { name: "内部利用", detail: false },
+  ],
   // 必須にするかどうか（日付・時刻・対象アイテム・色は常に必須。それ以外は管理画面でオンオフ）
-  required: { text: false, name: false, industry: false, topic: false, note: false },
+  required: { text: false, name: false, industry: false, topic: false, country: false, note: false },
 };
 
 // 管理画面で必須を切り替えられる項目（日付・時刻・対象アイテム・色は常に必須なので出さない）
 export const OPTIONAL_FIELDS = [
-  ["text", "テキスト"], ["name", "予約者（登録者）"], ["industry", "業種（大分類）"], ["topic", "相談事項"], ["note", "備考"],
+  ["text", "テキスト"], ["name", "予約者（登録者）"], ["industry", "業種（大分類）"], ["topic", "相談事項"], ["country", "対象国"], ["note", "備考"],
 ];
 
-export const TYPE_LABEL = { room: "相談室", equip: "ジェトロ" };
+// アイテムの分類（予約表のタブ・管理画面・出力で使う順番）
+export const TYPES = ["room", "equip", "other"];
+export const TYPE_LABEL = { room: "会議室", equip: "備品", other: "その他" };
+// 分類の並び順（並べ替え用）
+export const typeRank = (t) => { const i = TYPES.indexOf(t || "room"); return i < 0 ? TYPES.length : i; };
 
 // 初期アイテム（りざぶ郎で使っていた一覧。管理画面のボタンで登録）
 export const DEFAULT_ITEMS = [
   ...[
     "相談室１（大８名）", "相談室２（中７名）", "相談室３（小４名）", "応接室",
     "【県・ジェトロ】ライブラリー（会議スペース）",
+    "【ジェトロ】会議ブース（ＩＢＳＣ）", "【ジェトロ】会議室",
   ].map((name) => ({ name, type: "room" })),
   ...[
-    "【ジェトロ】ライブラリー（資料閲覧）", "【ジェトロ】個別ブース（ライブラリー）", "【ジェトロ】会議ブース（ＩＢＳＣ）",
-    "【ジェトロ】会議室", "【ジェトロ】YAMAHA黒（会議室用）", "【ジェトロ】ヤマハ白（会議室用）", "【ジェトロ】WEBカメラ（会議室用）",
-    "【ジェトロ】IBSC", "【ジェトロ】IBSC奥",
+    "【ジェトロ】YAMAHA黒（会議室用）", "【ジェトロ】ヤマハ白（会議室用）", "【ジェトロ】WEBカメラ（会議室用）",
     "【ジェトロ】Wi-Fi①（オレンジ）", "【ジェトロ】Wi-Fi②（ブラック）", "【ジェトロ】Wi-Fi③（グリーン）", "【ジェトロ】Wi-Fi④（CCG専用）5/18-3/26",
     "【ジェトロ】PCクッションケース（NAG-1）", "【ジェトロ】PCクッションケース（NAG-2）",
     "【ジェトロ】モバイルバッテリー（A）", "【ジェトロ】モバイルバッテリー（B）",
     "【ジェトロ】WEBカメラ（SANWA）", "【ジェトロ】WEBカメラ（Logicool）", "【ジェトロ】マイクスピーカー（EMEET）",
     "【ジェトロ】iPad", "【ジェトロ】プロジェクター",
   ].map((name) => ({ name, type: "equip" })),
+  ...[
+    "【ジェトロ】ライブラリー（資料閲覧）", "【ジェトロ】個別ブース（ライブラリー）",
+    "【ジェトロ】IBSC", "【ジェトロ】IBSC奥",
+  ].map((name) => ({ name, type: "other" })),
 ];
 
 export {
@@ -218,6 +231,9 @@ export function normalizeSettings(s) {
     orgs: Array.isArray(s.orgs) ? s.orgs : d.orgs,
     industries: Array.isArray(s.industries) ? s.industries : d.industries,
     topics: Array.isArray(s.topics) ? s.topics : d.topics,
+    purposes: Array.isArray(s.purposes)
+      ? s.purposes.map((p) => ({ name: String(p?.name ?? p ?? ""), detail: !!p?.detail })).filter((p) => p.name)
+      : d.purposes,
     required: { ...d.required, ...(s.required || {}) },
   };
 }

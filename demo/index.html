@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>【デモ版】あいち国際ビジネス支援センター 相談室・設備予約表</title>
-  <link rel="stylesheet" href="../style.css?v=20261221b">
+  <link rel="stylesheet" href="../style.css?v=20261221c">
   <!-- ▼デモ版：本番の Firebase の代わりに、ブラウザの中だけで動く「まね」の部品を使います -->
   <script>
     // 本番の予約表と同じブラウザで開いても設定が混ざらないよう、保存場所の名前を分けます
@@ -89,8 +89,9 @@
         <select id="itemSel" class="item-sel hidden" title="表示するアイテムを選んでください"></select>
         <div class="group" id="typeTabs">
           <button class="btn" data-type="all">すべて</button>
-          <button class="btn" data-type="room">相談室</button>
-          <button class="btn" data-type="equip">ジェトロ</button>
+          <button class="btn" data-type="room">会議室</button>
+          <button class="btn" data-type="equip">備品</button>
+          <button class="btn" data-type="other">その他</button>
         </div>
         <div class="group" id="modeTabs">
           <button class="btn" data-mode="day">日</button>
@@ -157,8 +158,9 @@
           <th>対象</th>
           <td>
             <label class="check-line"><input type="radio" name="outType" value="all" checked> すべて</label>
-            <label class="check-line"><input type="radio" name="outType" value="room"> 相談室</label>
-            <label class="check-line"><input type="radio" name="outType" value="equip"> ジェトロ</label>
+            <label class="check-line"><input type="radio" name="outType" value="room"> 会議室</label>
+            <label class="check-line"><input type="radio" name="outType" value="equip"> 備品</label>
+            <label class="check-line"><input type="radio" name="outType" value="other"> その他</label>
           </td>
         </tr>
       </table>
@@ -244,6 +246,13 @@
               <div class="color-list" id="colorList" style="margin-top:6px"></div>
             </td>
           </tr>
+          <tr class="hidden" id="purposeRow">
+            <th>利用目的<span class="req">必須</span></th>
+            <td>
+              <div class="color-list" id="purposeList"></div>
+              <div class="hint hidden" id="purposeHint">この利用目的では、業種・相談事項・対象国も必須です。</div>
+            </td>
+          </tr>
           <tr>
             <th class="custom">業種（大分類）<span class="req hidden" data-req="industry">必須</span></th>
             <td><select id="fIndustry"></select></td>
@@ -251,6 +260,11 @@
           <tr>
             <th class="custom">相談事項<span class="req hidden" data-req="topic">必須</span></th>
             <td><select id="fTopic"></select></td>
+          </tr>
+          <tr>
+            <th class="custom">対象国<span class="req hidden" data-req="country">必須</span></th>
+            <td><input type="text" id="fCountry" maxlength="50" style="width:200px" placeholder="例：ベトナム">
+              <span class="hint">複数のときは「、」で区切って入力してください。</span></td>
           </tr>
           <tr>
             <th>備考<span class="req hidden" data-req="note">必須</span></th>
@@ -269,6 +283,6 @@
     </div>
   </div>
 
-  <script type="module" src="../app.js?v=20261221b"></script>
+  <script type="module" src="../app.js?v=20261221c"></script>
 </body>
 </html>

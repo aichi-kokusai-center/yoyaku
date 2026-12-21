@@ -8,7 +8,7 @@ import {
   signInWithEmailAndPassword, signOut, updatePassword, reauthenticateWithCredential, EmailAuthProvider,
   getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
   onSnapshot, query, where, writeBatch,
-  esc, errMsg, normalizeSettings, DEFAULT_SETTINGS, DEFAULT_ITEMS, OPTIONAL_FIELDS, ADMIN_ID, USER_ID, ID_DOMAIN, makeSortable,
+  esc, errMsg, normalizeSettings, DEFAULT_SETTINGS, DEFAULT_ITEMS, OPTIONAL_FIELDS, TYPES, TYPE_LABEL, ADMIN_ID, USER_ID, ID_DOMAIN, makeSortable,
 } from "./common.js";
 
 const adminApp = initializeApp(firebaseConfig, "admin");
@@ -64,6 +64,7 @@ async function start() {
   }
 
   try { await seedItemsOnce(); } catch (err) { console.warn(err); }
+  try { await migrateTypesOnce(); } catch (err) { console.warn(err); }
   // 以前の初期タイトルのままなら、新しい名前に変える
   try {
     const t = (await getDoc(sref)).data()?.title;
@@ -207,8 +208,7 @@ function renderItems() {
       <td class="drag-cell"><span class="drag-handle" title="つかんで上下にドラッグすると、順番を変更できます">☰</span></td>
       <td><input type="text" data-field="name" value="${esc(it.name)}"></td>
       <td><select data-field="type">
-        <option value="room"${it.type === "room" ? " selected" : ""}>相談室</option>
-        <option value="equip"${it.type === "equip" ? " selected" : ""}>ジェトロ</option>
+        ${TYPES.map((t) => `<option value="${t}"${it.type === t ? " selected" : ""}>${TYPE_LABEL[t]}</option>`).join("")}
       </select></td>
       <td class="center"><label class="admin-only-check" title="チェックすると、管理者のIDでログインした人だけが予約・変更・削除できます"><input type="checkbox" data-field="adminOnly"${it.adminOnly ? " checked" : ""}> 管理者のみ</label></td>
       <td><button class="btn small danger" data-act="del">削除</button></td>
@@ -320,6 +320,27 @@ async function seedItemsOnce() {
   if (added) $("initMsg").textContent = `りざぶ郎と同じアイテムを ${added} 件登録しました。`;
 }
 
+// 分類を「相談室・ジェトロ」から「会議室・備品・その他」に変えたときの、一度だけの振り分け（12/21）。
+// 以前「ジェトロ」だったアイテムのうち、初期一覧で会議室・その他にしたものを移す。
+// それ以外はそのまま（相談室→会議室、ジェトロ→備品）。済んだかは settings.typesV2 で判断。
+async function migrateTypesOnce() {
+  const sref = doc(db, "settings", "main");
+  const snap = await getDoc(sref);
+  if (snap.exists() && snap.data().typesV2) return;
+  const want = new Map(DEFAULT_ITEMS.map((d) => [d.name, d.type]));
+  const cur = await getDocs(collection(db, "items"));
+  const batch = writeBatch(db);
+  let moved = 0;
+  cur.docs.forEach((d) => {
+    const it = d.data();
+    const t = want.get(it.name);
+    if (it.type === "equip" && t && t !== "equip") { batch.update(d.ref, { type: t }); moved++; }
+  });
+  batch.set(sref, { typesV2: true }, { merge: true });
+  await batch.commit();
+  if (moved) $("initMsg").textContent += `アイテムの分類を「会議室・備品・その他」に振り分けました（${moved}件）。違っていれば「アイテム」の種別で直してください。`;
+}
+
 // ---------------- 設定の表示 ----------------
 // 設定が保存されるたびに呼ばれる。まだ保存していない項目は、入力中の内容を残す。
 let settingsShown = false;
@@ -336,7 +357,7 @@ function resetOrgs() {
   renderOrgs();
 }
 function resetChoices() {
-  choiceDraft = { industries: [...settings.industries], topics: [...settings.topics] };
+  choiceDraft = { industries: [...settings.industries], topics: [...settings.topics], purposes: settings.purposes.map((p) => ({ ...p })) };
   renderChoices();
 }
 function resetReq() {
@@ -406,25 +427,38 @@ function saveOrgs(okText) {
 $("saveOrgBtn").addEventListener("click", () => saveOrgs());
 
 // 業種・相談事項（並べ替えはドラッグ＆ドロップ）
-let choiceDraft = { industries: [], topics: [] };
-const CHOICE_BODY = { industries: "industryRows", topics: "topicRows" };
+// 利用目的は { name, detail }（detail：業種・相談事項・対象国も必須にするか）
+let choiceDraft = { industries: [], topics: [], purposes: [] };
+const CHOICE_BODY = { industries: "industryRows", topics: "topicRows", purposes: "purposeRows" };
 function renderChoices() {
   for (const [key, id] of Object.entries(CHOICE_BODY)) {
     if ($(id).isDragging?.()) continue;
     $(id).innerHTML = choiceDraft[key].map((v, i) => `
       <tr data-i="${i}">
         <td class="drag-cell" style="width:44px"><span class="drag-handle" title="つかんで上下にドラッグすると、順番を変更できます">☰</span></td>
-        <td><input type="text" value="${esc(v)}"></td>
+        <td><input type="text" data-field="name" value="${esc(key === "purposes" ? v.name : v)}"></td>
+        ${key === "purposes" ? `<td style="width:240px;white-space:nowrap"><label title="チェックすると、この利用目的を選んだときは業種・相談事項・対象国も必須になります"><input type="checkbox" data-field="detail"${v.detail ? " checked" : ""}> 業種・相談事項・対象国も必須</label></td>` : ""}
         <td style="width:60px"><button class="btn small danger" type="button" data-del="1">削除</button></td>
       </tr>`).join("");
   }
 }
 const cleanList = (a) => [...new Set(a.map((s) => String(s).trim()).filter(Boolean))];
+const cleanPurposes = (a) => {
+  const seen = new Set();
+  return a.map((p) => ({ name: String(p.name).trim(), detail: !!p.detail })).filter((p) => p.name && !seen.has(p.name) && seen.add(p.name));
+};
 function saveChoices(okText) {
-  return saveSettings({ industries: cleanList(choiceDraft.industries), topics: cleanList(choiceDraft.topics) }, "choicesMsg", okText);
+  const purposes = cleanPurposes(choiceDraft.purposes);
+  if (!purposes.length) return Promise.resolve(fail("choicesMsg", "利用目的を1つ以上登録してください。"));
+  return saveSettings({ industries: cleanList(choiceDraft.industries), topics: cleanList(choiceDraft.topics), purposes }, "choicesMsg", okText);
 }
 for (const [key, id] of Object.entries(CHOICE_BODY)) {
-  $(id).addEventListener("input", (e) => { choiceDraft[key][Number(e.target.closest("tr").dataset.i)] = e.target.value; });
+  $(id).addEventListener("input", (e) => {
+    const i = Number(e.target.closest("tr").dataset.i);
+    if (key !== "purposes") choiceDraft[key][i] = e.target.value;
+    else if (e.target.dataset.field === "detail") choiceDraft.purposes[i].detail = e.target.checked;
+    else choiceDraft.purposes[i].name = e.target.value;
+  });
   $(id).addEventListener("click", (e) => {
     if (!e.target.closest("[data-del]")) return;
     choiceDraft[key].splice(Number(e.target.closest("tr").dataset.i), 1);
@@ -436,9 +470,9 @@ for (const [key, id] of Object.entries(CHOICE_BODY)) {
   });
 }
 document.querySelectorAll("[data-add]").forEach((b) => b.addEventListener("click", () => {
-  choiceDraft[b.dataset.add].push("");
+  choiceDraft[b.dataset.add].push(b.dataset.add === "purposes" ? { name: "", detail: false } : "");
   renderChoices();
-  $(CHOICE_BODY[b.dataset.add]).querySelector("tr:last-child input")?.focus();
+  $(CHOICE_BODY[b.dataset.add]).querySelector("tr:last-child input[type=text]")?.focus();
 }));
 $("saveChoicesBtn").addEventListener("click", () => saveChoices());
 
@@ -462,8 +496,8 @@ $("saveReqBtn").addEventListener("click", () => saveReq());
 // 「〜を保存」ボタンを押すまで確定しない項目に、変更が残っていないかを調べる。
 function orgsDirty() { return JSON.stringify(cleanOrgs(orgsDraft)) !== JSON.stringify(cleanOrgs(settings.orgs)); }
 function choicesDirty() {
-  return JSON.stringify([cleanList(choiceDraft.industries), cleanList(choiceDraft.topics)])
-    !== JSON.stringify([cleanList(settings.industries), cleanList(settings.topics)]);
+  return JSON.stringify([cleanList(choiceDraft.industries), cleanList(choiceDraft.topics), cleanPurposes(choiceDraft.purposes)])
+    !== JSON.stringify([cleanList(settings.industries), cleanList(settings.topics), cleanPurposes(settings.purposes)]);
 }
 function reqDirty() {
   const r = reqInput();
@@ -478,7 +512,7 @@ const SECTIONS = [
   { nav: "アイテム", label: "アイテム",
     dirty: () => itemsDirty() || $("newItemName").value.trim() !== "", save: saveItems, reset: () => { $("newItemName").value = ""; resetItems(); } },
   { nav: "色（団体）", label: "色（団体）", dirty: orgsDirty, save: () => saveOrgs(), reset: resetOrgs },
-  { nav: "業種・相談事項", label: "業種・相談事項の選択肢", dirty: choicesDirty, save: () => saveChoices(), reset: resetChoices },
+  { nav: "選択肢", label: "業種・相談事項・利用目的の選択肢", dirty: choicesDirty, save: () => saveChoices(), reset: resetChoices },
   { nav: "必須項目", label: "予約フォームの必須項目", dirty: reqDirty, save: saveReq, reset: resetReq },
   { nav: "表示の設定", label: "表示の設定", dirty: viewDirty, save: saveView, reset: resetView },
 ];
