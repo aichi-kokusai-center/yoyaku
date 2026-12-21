@@ -9,7 +9,7 @@ import {
   getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
   onSnapshot, query, where, writeBatch,
   esc, errMsg, normalizeSettings, ORG_RENAME, DEFAULT_SETTINGS, DEFAULT_ITEMS, OPTIONAL_FIELDS, TYPES, TYPE_LABEL, ADMIN_ID, USER_ID, ID_DOMAIN, makeSortable,
-} from "./common.js";
+} from "./common.js?v=20261221e";
 
 const adminApp = initializeApp(firebaseConfig, "admin");
 const auth = initializeAuth(adminApp, { persistence: inMemoryPersistence });
