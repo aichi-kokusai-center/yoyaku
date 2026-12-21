@@ -655,7 +655,7 @@ window.addEventListener("afterprint", () => {
 $("printBtn").addEventListener("click", () => window.print());
 
 // ---------------------------------------------------------------
-//  出力（期間・形式・対象を選んで、予約の一覧を Excel または CSV で保存）
+//  出力（期間・形式・対象を選んで、予約の一覧を Excel または CSV でダウンロード）
 // ---------------------------------------------------------------
 function outRange(kind) {
   const t = new Date();
@@ -839,11 +839,11 @@ $("outRunBtn").addEventListener("click", async () => {
     const base = `予約一覧_${from}〜${to}${type === "all" ? "" : "_" + typeLabel}`;
     if (format === "csv") saveBlob(makeCsv(rows), base + ".csv");
     else saveBlob(await makeXlsx(rows, list, { from, to, typeLabel }), base + ".xlsx");
-    $("outMsg").textContent = `${list.length}件を保存しました。`;
+    $("outMsg").textContent = `${list.length}件をダウンロードしました。`;
   } catch (err) {
     console.error(err);
     $("outMsg").textContent = "";
-    $("outErr").textContent = "保存できませんでした：" + errMsg(err);
+    $("outErr").textContent = "ダウンロードできませんでした：" + errMsg(err);
   } finally {
     $("outRunBtn").disabled = false;
   }
