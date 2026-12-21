@@ -7,7 +7,7 @@ import {
   getFirestore, collection, doc, getDocs, onSnapshot, query, where, runTransaction, serverTimestamp, writeBatch,
   esc, ymd, parseYmd, addDays, jpDate, shortDate, weekday, holidayName, parseTime, hm, pad2, idToEmail, errMsg,
   normalizeSettings, textColorFor, ADMIN_ID, ID_DOMAIN, TYPE_LABEL, TYPES, typeRank, ORG_RENAME,
-} from "./common.js?v=20261221e";
+} from "./common.js?v=20261221f";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -1100,10 +1100,10 @@ async function openDetail(r) {
     row("テキスト", esc(r.text)),
     row("予約者（登録者）", esc(r.name)),
     row("色（団体）", r.org ? `<i class="swatch" style="background:${esc(c)}"></i> ${esc(orgOf(r))}` : ""),
+    // 会議室の予約だけの項目（以前の予約で値が入っているものは表示する）
     ...(r.purpose || (it && (it.type || "room") === "room") ? [row("利用目的", esc(r.purpose))] : []),
-    row("業種（大分類）", esc(r.industry)),
-    row("相談事項", esc(r.topic)),
-    row("対象国", esc(r.country)),
+    ...(r.industry || r.topic || r.country || state.settings.purposes.find((p) => p.name === r.purpose)?.detail
+      ? [row("業種（大分類）", esc(r.industry)), row("相談事項", esc(r.topic)), row("対象国", esc(r.country))] : []),
     row("備考", esc(r.note).replace(/\n/g, "<br>")),
   ].join("");
   $("detailMeta").textContent = `登録：${r.createdAt?.toDate ? r.createdAt.toDate().toLocaleString("ja-JP") : "-"}`
@@ -1502,8 +1502,8 @@ function purposeNeedsDetail() {
 }
 const DETAIL_KEYS = ["industry", "topic", "country"];
 function isRequired(k) {
-  if (DETAIL_KEYS.includes(k) && !detailShown()) return false;
-  return !!state.settings.required[k] || (DETAIL_KEYS.includes(k) && purposeNeedsDetail());
+  if (DETAIL_KEYS.includes(k)) return purposeNeedsDetail(); // 表示しているときは必須
+  return !!state.settings.required[k];
 }
 function renderPurposeList() {
   const list = state.settings.purposes.map((p) => p.name);
@@ -1512,8 +1512,8 @@ function renderPurposeList() {
     `<label><input type="radio" name="purpose" value="${esc(n)}"${form.purpose === n ? " checked" : ""}> ${esc(n)}</label>`).join("");
   updatePurposeUi();
 }
-// 会議室の予約では、業種・相談事項・対象国は「必須になる利用目的」を選んだときだけ表示する
-const detailShown = () => !formHasRoom() || purposeNeedsDetail();
+// 業種・相談事項・対象国は、会議室の予約で「業種などを聞く利用目的」を選んだときだけ表示する（それ以外では聞かない）
+const detailShown = () => purposeNeedsDetail();
 function updatePurposeUi() {
   $("purposeRow").classList.toggle("hidden", !formHasRoom());
   document.querySelectorAll("#resForm [data-detail]").forEach((el) => el.classList.toggle("hidden", !detailShown()));
@@ -1571,7 +1571,7 @@ $("resForm").addEventListener("submit", async (e) => {
   for (const k of Object.keys(LABEL)) {
     if (!isRequired(k) || vals[k]) continue;
     const how = k === "industry" || k === "topic" ? "選んで" : "入力して";
-    return err(purposeNeedsDetail() && DETAIL_KEYS.includes(k) && !state.settings.required[k]
+    return err(DETAIL_KEYS.includes(k)
       ? `利用目的が「${form.purpose}」のときは、「${LABEL[k]}」を${how}ください。`
       : `「${LABEL[k]}」を${how}ください。`);
   }
@@ -1582,12 +1582,12 @@ $("resForm").addEventListener("submit", async (e) => {
     start, end, name,
     text: $("fText").value.trim(),
     org: form.org, color: form.color,
-    industry: vals.industry, topic: vals.topic,
-    country: vals.country,
     note: $("fNote").value.trim(),
   };
-  // 利用目的は会議室の予約にだけ記録する（備品などを一緒に予約しても、そちらには入れない）
-  const withPurpose = (itemId) => ({ purpose: hasRoom && isRoomItem(itemId) ? form.purpose : "" });
+  // 利用目的・業種・相談事項・対象国は会議室の予約にだけ記録する（備品などを一緒に予約しても、そちらには入れない）
+  const withPurpose = (itemId) => isRoomItem(itemId)
+    ? { purpose: form.purpose, industry: vals.industry, topic: vals.topic, country: vals.country }
+    : { purpose: "", industry: "", topic: "", country: "" };
 
   $("okBtn").disabled = true;
   $("okBtn").textContent = "保存中…";

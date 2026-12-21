@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>【デモ版】予約表 管理画面</title>
-  <link rel="stylesheet" href="../style.css?v=20261221e">
+  <link rel="stylesheet" href="../style.css?v=20261221f">
   <!-- ▼デモ版：本番の Firebase の代わりに、ブラウザの中だけで動く「まね」の部品を使います -->
   <script>
     // 本番の予約表と同じブラウザで開いても設定が混ざらないよう、保存場所の名前を分けます
@@ -123,18 +123,19 @@
         <div><b>相談事項</b>
           <table class="admin-table"><tbody id="topicRows"></tbody></table>
           <button class="btn small" type="button" data-add="topics" style="margin-top:6px">＋ 追加</button></div>
-        <div style="flex-basis:100%;max-width:640px"><b>利用目的</b>（会議室の予約のときだけ表示）
+        <div style="flex-basis:100%;max-width:680px"><b>利用目的</b>（会議室の予約のときだけ表示・必須）
           <table class="admin-table"><tbody id="purposeRows"></tbody></table>
           <button class="btn small" type="button" data-add="purposes" style="margin-top:6px">＋ 追加</button></div>
       </div>
-      <div class="note">利用目的の「業種・相談事項・対象国も必須」にチェックを付けると、その利用目的を選んだときは業種・相談事項・対象国も必須になります。<br>変更・追加・削除・並べ替えのあとは「選択肢を保存」を押してください。<br>表示の順番は、左端の「☰」をつかんで上下にドラッグすると変更できます。</div>
+      <div class="note">業種・相談事項・対象国は、会議室の予約で「業種・相談事項・対象国を聞く」にチェックした利用目的を選んだときだけ表示され、必須になります。それ以外の予約では表示しません。<br>変更・追加・削除・並べ替えのあとは「選択肢を保存」を押してください。<br>表示の順番は、左端の「☰」をつかんで上下にドラッグすると変更できます。</div>
       <div class="form-line"><button class="btn primary" id="saveChoicesBtn" type="button">選択肢を保存</button><span class="ok-msg" id="choicesMsg"></span></div>
     </div>
 
     <!-- 必須項目 -->
     <div class="card" data-nav="必須項目">
-      <h3>予約フォームの必須項目</h3>
+      <h3>予約フォームで以下の項目を必須項目とする</h3>
       <div class="form-line" id="reqBoxes"></div>
+      <div class="note">日付・時刻・対象アイテム・色（団体）はいつも必須です。会議室の利用目的、業種・相談事項・対象国は、「選択肢」の利用目的の設定で決まります。備考は必須にできません。</div>
       <div class="form-line"><button class="btn primary" id="saveReqBtn" type="button">必須項目を保存</button><span class="ok-msg" id="reqMsg"></span></div>
     </div>
 
@@ -197,6 +198,6 @@
     </div>
   </div>
 
-  <script type="module" src="../admin.js?v=20261221e"></script>
+  <script type="module" src="../admin.js?v=20261221f"></script>
 </body>
 </html>

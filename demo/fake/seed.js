@@ -1,7 +1,7 @@
 // デモ版用：最初に入っている架空の予約データを作ります
 // 会社名・人名・予定はすべて架空のものです。日付は「開いた日」を基準に、
 // 約2か月前〜1か月先の平日に入ります（毎回同じ並びになるよう乱数を固定）。
-import { DEFAULT_SETTINGS, DEFAULT_ITEMS, ymd, addDays, holidayName } from "../../common.js?v=20261221e";
+import { DEFAULT_SETTINGS, DEFAULT_ITEMS, ymd, addDays, holidayName } from "../../common.js?v=20261221f";
 
 const COMPANIES = [
   "架空商事株式会社", "サンプル精機株式会社", "テスト食品株式会社", "ダミー電子株式会社",
@@ -53,11 +53,11 @@ export function makeSeed() {
     const o = org();
     // 会議室では利用目的を入れる（来客対応・オンライン面談なら、業種・相談事項・対象国も入れる）
     const pur = isRoom ? pick(settings.purposes) : null;
-    const detail = pur ? pur.detail : rand() < 0.8;
+    const detail = !!pur?.detail; // 業種・相談事項・対象国は会議室の予約だけ
     return {
       text: `${pick(COMPANIES)} ${pick(PURPOSES)}`, name: pick(NAMES), org: o.name, color: o.color, purpose: pur ? pur.name : "",
       industry: detail ? pick(settings.industries) : "", topic: detail ? pick(settings.topics) : "",
-      country: detail && (pur || rand() < 0.5) ? pick(COUNTRIES) : "", note: pick(NOTES),
+      country: detail ? pick(COUNTRIES) : "", note: pick(NOTES),
     };
   };
 
@@ -83,7 +83,7 @@ export function makeSeed() {
       const f = { text: "海外展開セミナー（架空）", name: "例田 花子", org: jetro.name, color: jetro.color, purpose: "来客対応", industry: "製造業", topic: "海外進出・投資関連", country: "ベトナム", note: "準備のため13時から" };
       ["【ジェトロ】会議室", "【ジェトロ】プロジェクター", "【ジェトロ】マイクスピーカー（EMEET）"].forEach((nm) => {
         const id = byName(nm);
-        if (id) add(date, id, 13 * 60, 17 * 60, f, g);
+        if (id) add(date, id, 13 * 60, 17 * 60, ids.room.includes(id) ? f : { ...f, purpose: "", industry: "", topic: "", country: "" }, g);
       });
     }
   }

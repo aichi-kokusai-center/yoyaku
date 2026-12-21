@@ -45,14 +45,13 @@ export const DEFAULT_SETTINGS = {
     { name: "オンライン面談", detail: true },
     { name: "内部利用", detail: false },
   ],
-  // 必須にするかどうか（日付・時刻・対象アイテム・色は常に必須。それ以外は管理画面でオンオフ）
-  required: { text: false, name: false, industry: false, topic: false, country: false, note: false },
+  // 必須にするかどうか（テキスト・予約者だけ管理画面でオンオフ。
+  // 日付・時刻・対象アイテム・色は常に必須。利用目的・業種・相談事項・対象国は利用目的の設定で決まる。備考は任意）
+  required: { text: false, name: false },
 };
 
-// 管理画面で必須を切り替えられる項目（日付・時刻・対象アイテム・色は常に必須なので出さない）
-export const OPTIONAL_FIELDS = [
-  ["text", "テキスト"], ["name", "予約者（登録者）"], ["industry", "業種（大分類）"], ["topic", "相談事項"], ["country", "対象国"], ["note", "備考"],
-];
+// 管理画面で必須を切り替えられる項目
+export const OPTIONAL_FIELDS = [["text", "テキスト"], ["name", "予約者（登録者）"]];
 
 // アイテムの分類（予約表のタブ・管理画面・出力で使う順番）
 export const TYPES = ["room", "equip", "other"];
@@ -237,7 +236,7 @@ export function normalizeSettings(s) {
     purposes: Array.isArray(s.purposes)
       ? s.purposes.map((p) => ({ name: String(p?.name ?? p ?? ""), detail: !!p?.detail })).filter((p) => p.name)
       : d.purposes,
-    required: { ...d.required, ...(s.required || {}) },
+    required: { text: !!s.required?.text, name: !!s.required?.name },
   };
 }
 

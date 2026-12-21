@@ -9,7 +9,7 @@ import {
   getFirestore, collection, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
   onSnapshot, query, where, writeBatch,
   esc, errMsg, normalizeSettings, ORG_RENAME, DEFAULT_SETTINGS, DEFAULT_ITEMS, OPTIONAL_FIELDS, TYPES, TYPE_LABEL, ADMIN_ID, USER_ID, ID_DOMAIN, makeSortable,
-} from "./common.js?v=20261221e";
+} from "./common.js?v=20261221f";
 
 const adminApp = initializeApp(firebaseConfig, "admin");
 const auth = initializeAuth(adminApp, { persistence: inMemoryPersistence });
@@ -449,7 +449,7 @@ function renderChoices() {
       <tr data-i="${i}">
         <td class="drag-cell" style="width:44px"><span class="drag-handle" title="つかんで上下にドラッグすると、順番を変更できます">☰</span></td>
         <td><input type="text" data-field="name" value="${esc(key === "purposes" ? v.name : v)}"></td>
-        ${key === "purposes" ? `<td style="width:240px;white-space:nowrap"><label title="チェックすると、この利用目的を選んだときは業種・相談事項・対象国も必須になります"><input type="checkbox" data-field="detail"${v.detail ? " checked" : ""}> 業種・相談事項・対象国も必須</label></td>` : ""}
+        ${key === "purposes" ? `<td style="width:240px;white-space:nowrap"><label title="チェックすると、この利用目的を選んだときは業種・相談事項・対象国を表示し、必須にします"><input type="checkbox" data-field="detail"${v.detail ? " checked" : ""}> 業種・相談事項・対象国を聞く</label></td>` : ""}
         <td style="width:60px"><button class="btn small danger" type="button" data-del="1">削除</button></td>
       </tr>`).join("");
   }
@@ -525,7 +525,7 @@ const SECTIONS = [
     dirty: () => itemsDirty() || $("newItemName").value.trim() !== "", save: saveItems, reset: () => { $("newItemName").value = ""; resetItems(); } },
   { nav: "色（団体）", label: "色（団体）", dirty: orgsDirty, save: () => saveOrgs(), reset: resetOrgs },
   { nav: "選択肢", label: "業種・相談事項・利用目的の選択肢", dirty: choicesDirty, save: () => saveChoices(), reset: resetChoices },
-  { nav: "必須項目", label: "予約フォームの必須項目", dirty: reqDirty, save: saveReq, reset: resetReq },
+  { nav: "必須項目", label: "必須項目", dirty: reqDirty, save: saveReq, reset: resetReq },
   { nav: "表示の設定", label: "表示の設定", dirty: viewDirty, save: saveView, reset: resetView },
 ];
 function dirtySections() {
